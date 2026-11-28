@@ -25,6 +25,9 @@ class RepositorioAlmoxarifadoMysqlIT {
     @BeforeEach void limpar() throws Exception {
         try (var conexao = banco.abrir(); var comando = conexao.createStatement()) {
             assertEquals("scoa_test", conexao.getCatalog());
+            comando.executeUpdate("DELETE FROM baixa_bem");
+            comando.executeUpdate("DELETE FROM transferencia_bem");
+            comando.executeUpdate("DELETE FROM bem_patrimonial");
             comando.executeUpdate("DELETE FROM devolucao_material");
             comando.executeUpdate("DELETE FROM retirada_material");
             comando.executeUpdate("DELETE FROM movimentacao_estoque");

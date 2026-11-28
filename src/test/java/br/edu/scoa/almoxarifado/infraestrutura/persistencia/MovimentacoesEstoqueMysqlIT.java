@@ -25,6 +25,7 @@ class MovimentacoesEstoqueMysqlIT {
     @BeforeEach void preparar() throws Exception {
         try (var c=banco.abrir(); var s=c.createStatement()) {
             assertEquals("scoa_test", c.getCatalog());
+            s.executeUpdate("DELETE FROM baixa_bem"); s.executeUpdate("DELETE FROM transferencia_bem"); s.executeUpdate("DELETE FROM bem_patrimonial");
             s.executeUpdate("DELETE FROM devolucao_material"); s.executeUpdate("DELETE FROM retirada_material");
             s.executeUpdate("DELETE FROM movimentacao_estoque"); s.executeUpdate("DELETE FROM produto"); s.executeUpdate("DELETE FROM localizacao");
         }

@@ -18,8 +18,9 @@ public final class RepositorioMovimentacoesEstoqueMysql implements RepositorioMo
         var solicitada = new MovimentacaoEstoque(0, produtoId, tipo, quantidade, autor,
                 instanteUtc == null ? null : instanteUtc.truncatedTo(ChronoUnit.MICROS), origem, operacaoId, 0);
         String prefixoReservado = solicitada.operacaoId().toUpperCase(java.util.Locale.ROOT);
-        if (prefixoReservado.startsWith("MR:") || prefixoReservado.startsWith("MD:")) {
-            throw new IllegalArgumentException("O identificador usa um prefixo reservado ao ALM-03.");
+        if (prefixoReservado.startsWith("MR:") || prefixoReservado.startsWith("MD:")
+                || prefixoReservado.startsWith("MT:")) {
+            throw new IllegalArgumentException("O identificador usa um prefixo reservado a operação interna do Almoxarifado.");
         }
         try (var conexao = banco.abrir()) {
             conexao.setAutoCommit(false);
