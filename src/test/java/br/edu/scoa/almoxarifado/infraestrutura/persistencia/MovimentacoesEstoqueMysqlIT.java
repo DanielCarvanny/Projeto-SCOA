@@ -25,13 +25,16 @@ class MovimentacoesEstoqueMysqlIT {
     @BeforeEach void preparar() throws Exception {
         try (var c=banco.abrir(); var s=c.createStatement()) {
             assertEquals("scoa_test", c.getCatalog());
+            s.executeUpdate("DELETE FROM devolucao_material"); s.executeUpdate("DELETE FROM retirada_material");
             s.executeUpdate("DELETE FROM movimentacao_estoque"); s.executeUpdate("DELETE FROM produto"); s.executeUpdate("DELETE FROM localizacao");
         }
         var cadastros = new GestaoAlmoxarifado(new RepositorioAlmoxarifadoMysql(banco));
         var local = cadastros.cadastrarLocalizacao("Local", "");
         var produto = cadastros.cadastrarProduto("Item", TipoProduto.MATERIAL_CONSUMO, "UN", null, local.id(), 2, 5);
         produtoId = produto.id();
-        gestao = new GestaoEstoque(s -> 77, new RepositorioMovimentacoesEstoqueMysql(banco),
+        gestao = new GestaoEstoque(new IdentidadeParaMovimentacao() {
+            public long exigirCoordenadorAtivo(Object sessao) { return 77; }
+        }, new RepositorioMovimentacoesEstoqueMysql(banco),
         Clock.tick(Clock.systemUTC(), java.time.Duration.ofNanos(1000)));
     }
 
