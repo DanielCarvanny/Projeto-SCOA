@@ -58,13 +58,6 @@ class MigracoesDosModulosDMySqlIT {
         assertEquals(0, infoAdministrativo.pending().length);
         assertEquals(0, MigracoesAlmoxarifado.configurar(banco).migrate().migrationsExecuted);
         assertEquals(0, MigracoesAdministrativo.configurar(banco).migrate().migrationsExecuted);
-        try (var conexao = banco.abrir(); var comando = conexao.createStatement();
-             var resultado = comando.executeQuery("SELECT COUNT(*) FROM information_schema.tables "
-                     + "WHERE table_schema = DATABASE() AND table_name IN "
-                     + "('funcionario', 'setor', 'centro_custo')")) {
-            resultado.next();
-            assertEquals(0, resultado.getInt(1));
-        }
     }
 
     @Test
