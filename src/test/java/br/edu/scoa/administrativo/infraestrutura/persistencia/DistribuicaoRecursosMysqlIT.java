@@ -345,9 +345,41 @@ class DistribuicaoRecursosMysqlIT {
             assertEquals(0, scalar(bancoIntegrado,
                     "SELECT COUNT(*) FROM operacao_distribuicao WHERE operacao_id='qa03-negada-limite'"));
 
+            var solicitacaoNegada = assertThrows(FalhaIdentidade.class,
+                    () -> distribuicoes.solicitar(sessaoComum, recurso.id(), origem.id(), destino.id(),
+                            1, "qa04-negada-solicitacao"));
+            assertEquals(FalhaIdentidade.Codigo.NAO_AUTORIZADO, solicitacaoNegada.codigo());
+            assertEquals(0, scalar(bancoIntegrado,
+                    "SELECT COUNT(*) FROM distribuicao_recurso WHERE operacao_solicitacao_id='qa04-negada-solicitacao'"));
+            assertEquals(0, scalar(bancoIntegrado,
+                    "SELECT COUNT(*) FROM operacao_distribuicao WHERE operacao_id='qa04-negada-solicitacao'"));
+
             var limite = distribuicoes.definirLimite(sessaoCoordenador, recurso.id(), 4, "qa03-limite-real");
             var solicitada = distribuicoes.solicitar(sessaoCoordenador, recurso.id(), origem.id(), destino.id(),
                     2, "qa03-solicitacao-real");
+            var aprovacaoNegada = assertThrows(FalhaIdentidade.class,
+                    () -> distribuicoes.aprovar(sessaoComum, solicitada.id(), "não autorizado", "qa04-negada-aprovacao"));
+            assertEquals(FalhaIdentidade.Codigo.NAO_AUTORIZADO, aprovacaoNegada.codigo());
+            assertEquals(EstadoDistribuicaoRecurso.SOLICITADA, distribuicoes.consultar(sessaoCoordenador, solicitada.id()).estado());
+            assertEquals(0, scalar(bancoIntegrado,
+                    "SELECT COUNT(*) FROM operacao_distribuicao WHERE operacao_id='qa04-negada-aprovacao'"));
+            var recusaNegada = assertThrows(FalhaIdentidade.class,
+                    () -> distribuicoes.recusar(sessaoComum, solicitada.id(), "não autorizado", "qa04-negada-recusa"));
+            assertEquals(FalhaIdentidade.Codigo.NAO_AUTORIZADO, recusaNegada.codigo());
+            assertEquals(EstadoDistribuicaoRecurso.SOLICITADA, distribuicoes.consultar(sessaoCoordenador, solicitada.id()).estado());
+            assertEquals(0, scalar(bancoIntegrado,
+                    "SELECT COUNT(*) FROM operacao_distribuicao WHERE operacao_id='qa04-negada-recusa'"));
+            var execucaoNegada = assertThrows(FalhaIdentidade.class,
+                    () -> distribuicoes.executar(sessaoComum, solicitada.id(), "qa04-negada-execucao"));
+            assertEquals(FalhaIdentidade.Codigo.NAO_AUTORIZADO, execucaoNegada.codigo());
+            assertEquals(EstadoDistribuicaoRecurso.SOLICITADA, distribuicoes.consultar(sessaoCoordenador, solicitada.id()).estado());
+            assertEquals(0, scalar(bancoIntegrado,
+                    "SELECT COUNT(*) FROM operacao_distribuicao WHERE operacao_id='qa04-negada-execucao'"));
+            assertEquals(1, scalar(bancoIntegrado,
+                    "SELECT COUNT(*) FROM operacao_distribuicao WHERE distribuicao_id=" + solicitada.id()
+                            + " AND acao='SOLICITACAO'"),
+                    "As recusas não acrescentam eventos; permanece apenas a solicitação autorizada já registrada.");
+
             var aprovada = distribuicoes.aprovar(sessaoCoordenador, solicitada.id(), "Aprovada no teste integrado.",
                     "qa03-aprovacao-real");
             var executada = distribuicoes.executar(sessaoCoordenador, solicitada.id(), "qa03-execucao-real");

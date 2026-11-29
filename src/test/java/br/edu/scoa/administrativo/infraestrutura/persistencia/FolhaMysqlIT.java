@@ -2,6 +2,18 @@ package br.edu.scoa.administrativo.infraestrutura.persistencia;
 
 import br.edu.scoa.administrativo.aplicacao.*;
 import br.edu.scoa.administrativo.dominio.*;
+import br.edu.scoa.academico.aplicacao.identidade.FalhaIdentidade;
+import br.edu.scoa.academico.aplicacao.identidade.ServicoIdentidade;
+import br.edu.scoa.academico.aplicacao.identidade.Sessao;
+import br.edu.scoa.academico.apresentacao.AdaptadorIdentidadeParaAdministrativo;
+import br.edu.scoa.academico.dominio.alunos.SituacaoCadastral;
+import br.edu.scoa.academico.dominio.identidade.Perfil;
+import br.edu.scoa.academico.infraestrutura.identidade.RepositorioIdentidadeMysql;
+import br.edu.scoa.academico.infraestrutura.identidade.SenhasPbkdf2;
+import br.edu.scoa.academico.infraestrutura.persistencia.MigracoesAcademico;
+import br.edu.scoa.academico.infraestrutura.persistencia.MigracoesAplicacao;
+import br.edu.scoa.academico.infraestrutura.persistencia.MigracoesIdentidade;
+import br.edu.scoa.academico.infraestrutura.persistencia.RepositorioAlunosMysql;
 import br.edu.scoa.fundacao.persistencia.ConfiguracaoBanco;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationVersion;
@@ -155,6 +167,81 @@ class FolhaMysqlIT {
         assertThrows(SecurityException.class,()->propria.emitirConsolidado(SESSAO,competencia(),"consolidado","consolidado-negado-03b"));
         assertThrows(SecurityException.class,()->propria.validar(SESSAO,competencia(),"validação","validacao-negada-03b"));
         assertEquals(1,scalar("SELECT COUNT(*) FROM emissao_folha"));
+    }
+
+    @Test void identidadeRealRestringeCalculoConsolidadoEDemonstrativoNoMySql() throws Exception {
+        var raiz = bancoRaiz();
+        String schema = "scoa_qa04_folha_" + UUID.randomUUID().toString().replace("-", "");
+        try {
+            criarSchema(raiz, schema);
+            var integrado = conexao(raiz, schema);
+            MigracoesIdentidade.executar(integrado);
+            MigracoesAplicacao.inicializarHistoricoAcademico(integrado);
+            MigracoesAcademico.configurar(integrado).migrate();
+            MigracoesAdministrativo.configurar(integrado).migrate();
+
+            var senhas = new SenhasPbkdf2();
+            var repoIdentidade = new RepositorioIdentidadeMysql(integrado, senhas);
+            var relogio = Clock.fixed(AGORA, ZoneOffset.UTC);
+            var identidade = new ServicoIdentidade(repoIdentidade, senhas, relogio);
+            var coordenadorConta = repoIdentidade.inicializar("52998224725", "Coord QA04 Folha",
+                    "coord.folha.qa04@example.invalid", "coord-folha-qa04",
+                    senhas.gerar("CoordTeste123!".toCharArray()));
+            Sessao sessaoCoordenador = identidade.entrar("coord-folha-qa04", "CoordTeste123!".toCharArray());
+            var pessoaComum = identidade.criarPessoa(sessaoCoordenador, "93541134780", "Comum QA04 Folha",
+                    "comum.folha.qa04@example.invalid", "");
+            new RepositorioAlunosMysql(integrado).cadastrar(pessoaComum.pessoaId(), SituacaoCadastral.ATIVO,
+                    coordenadorConta.id());
+            identidade.criarConta(sessaoCoordenador, pessoaComum.pessoaId(), "comum-folha-qa04",
+                    "PessoaTeste123!".toCharArray(), Perfil.ALUNO);
+            Sessao sessaoComum = identidade.entrar("comum-folha-qa04", "PessoaTeste123!".toCharArray());
+            var outraPessoa = identidade.criarPessoa(sessaoCoordenador, "11144477735", "Outra Pessoa QA04",
+                    "outra.folha.qa04@example.invalid", "");
+
+            var adaptadorReal = new AdaptadorIdentidadeParaAdministrativo(identidade);
+            var repoAdministrativo = new RepositorioAdministrativoMysql(integrado);
+            var cadastros = new GestaoAdministrativa(adaptadorReal, repoAdministrativo);
+            var setor = cadastros.cadastrarSetor(sessaoCoordenador, codigo("QA04S"), "Setor QA04", "Fixture sintética");
+            var centro = cadastros.cadastrarCentroCusto(sessaoCoordenador, codigo("QA04C"), "Centro QA04", setor.id());
+            var funcionarioComum = cadastros.cadastrarFuncionario(sessaoCoordenador, pessoaComum.pessoaId(), centro.id());
+            var funcionarioAlheio = cadastros.cadastrarFuncionario(sessaoCoordenador, outraPessoa.pessoaId(), centro.id());
+            var gestaoReal = new GestaoFolha(adaptadorReal, adaptadorReal, new RepositorioFolhaMysql(integrado),
+                    repoAdministrativo, relogio);
+
+            var negadoCalculo = assertThrows(FalhaIdentidade.class,
+                    () -> gestaoReal.calcular(sessaoComum, competencia(), "qa04-negado", "qa04-folha-calculo-negado"));
+            assertEquals(FalhaIdentidade.Codigo.NAO_AUTORIZADO, negadoCalculo.codigo());
+            var negadoConsolidado = assertThrows(FalhaIdentidade.class,
+                    () -> gestaoReal.emitirConsolidado(sessaoComum, competencia(), "qa04-negado", "qa04-folha-consolidado-negado"));
+            assertEquals(FalhaIdentidade.Codigo.NAO_AUTORIZADO, negadoConsolidado.codigo());
+            assertEquals(0, contar(integrado, "calculo_folha"));
+            assertEquals(0, contar(integrado, "emissao_folha"));
+            assertEquals(0, contar(integrado, "operacao_folha"));
+
+            gestaoReal.definirParametro(sessaoCoordenador, funcionarioComum.id(), new BigDecimal("1000.00"),
+                    LocalDate.of(2026, 1, 1), null, "Ato QA04", "qa04-param-comum");
+            gestaoReal.definirParametro(sessaoCoordenador, funcionarioAlheio.id(), new BigDecimal("1200.00"),
+                    LocalDate.of(2026, 1, 1), null, "Ato QA04", "qa04-param-alheio");
+            gestaoReal.calcular(sessaoCoordenador, competencia(), "fechamento QA04", "qa04-folha-calculo-autorizado");
+            gestaoReal.validar(sessaoCoordenador, competencia(), "validação QA04", "qa04-folha-validacao-autorizada");
+
+            assertThrows(SecurityException.class,
+                    () -> gestaoReal.emitirDemonstrativo(sessaoComum, competencia(), funcionarioAlheio.id(),
+                            "qa04-alheio", "qa04-folha-demonstrativo-alheio"));
+            assertEquals(0, scalar(integrado, "SELECT COUNT(*) FROM emissao_folha WHERE operacao_id='qa04-folha-demonstrativo-alheio'"));
+            assertEquals(0, scalar(integrado, "SELECT COUNT(*) FROM operacao_folha WHERE operacao_id='qa04-folha-demonstrativo-alheio'"));
+
+            var proprio = gestaoReal.emitirDemonstrativo(sessaoComum, competencia(), funcionarioComum.id(),
+                    "qa04-próprio", "qa04-folha-demonstrativo-proprio");
+            assertEquals(funcionarioComum.id(), proprio.resultado().funcionarioId());
+            assertEquals(new BigDecimal("1000.00"), proprio.resultado().liquido());
+            assertEquals(pessoaComum.pessoaId(), proprio.resultado().pessoaId());
+            assertEquals(1, scalar(integrado, "SELECT COUNT(*) FROM emissao_folha WHERE operacao_id='qa04-folha-demonstrativo-proprio'"
+                    + " AND autor_id=" + identidade.verificar(sessaoComum).id()
+                    + " AND origem='qa04-próprio' AND instante_utc='2026-11-28 16:30:00.000000'"));
+            assertEquals(1, contar(integrado, "calculo_folha"));
+            assertEquals(1, contar(integrado, "emissao_folha"));
+        } finally { removerSchema(raiz, schema); }
     }
 
     @Test void validacoesEEmissoesConcorrentesComMesmoOperacaoIdSaoIdempotentes() throws Exception {
@@ -326,6 +413,8 @@ class FolhaMysqlIT {
     private static CompetenciaFolha competencia() { return new CompetenciaFolha(YearMonth.of(2026,11)); }
     private static String codigo(String p) { return p+UUID.randomUUID().toString().replace("-",""); }
     private int scalar(String sql) { try(var c=banco.abrir();var q=c.createStatement();var r=q.executeQuery(sql)){assertTrue(r.next());return r.getInt(1);} catch(SQLException e){throw new RuntimeException(e);} }
+    private static int scalar(ConfiguracaoBanco bancoConsulta,String sql) throws SQLException { try(var c=bancoConsulta.abrir();var q=c.createStatement();var r=q.executeQuery(sql)){assertTrue(r.next());return r.getInt(1);} }
+    private static int contar(ConfiguracaoBanco bancoConsulta,String tabela) throws SQLException { return scalar(bancoConsulta,"SELECT COUNT(*) FROM "+tabela); }
     private static boolean aplicada(String v) { return aplicadas(banco,v); }
     private static boolean aplicadas(ConfiguracaoBanco b,String v) { return java.util.Arrays.stream(MigracoesAdministrativo.configurar(b).info().applied()).anyMatch(m->v.equals(m.getVersion().getVersion())); }
     private static ConfiguracaoBanco bancoRaiz() { String pwd=System.getenv("SCOA_TEST_ROOT_PASSWORD"); if(pwd==null||pwd.isBlank())throw new IllegalStateException("SCOA_TEST_ROOT_PASSWORD necessária."); return new ConfiguracaoBanco("jdbc:mysql://127.0.0.1:3308/","root",pwd); }
