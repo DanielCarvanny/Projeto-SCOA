@@ -7,6 +7,17 @@ import br.edu.scoa.administrativo.dominio.EstadoDistribuicaoRecurso;
 import br.edu.scoa.administrativo.dominio.LimiteRecurso;
 import br.edu.scoa.administrativo.infraestrutura.persistencia.MigracoesAdministrativo;
 import br.edu.scoa.administrativo.infraestrutura.persistencia.RepositorioAdministrativoMysql;
+import br.edu.scoa.academico.aplicacao.identidade.FalhaIdentidade;
+import br.edu.scoa.academico.aplicacao.identidade.ServicoIdentidade;
+import br.edu.scoa.academico.apresentacao.AdaptadorIdentidadeParaAdministrativo;
+import br.edu.scoa.academico.dominio.alunos.SituacaoCadastral;
+import br.edu.scoa.academico.dominio.identidade.Perfil;
+import br.edu.scoa.academico.infraestrutura.identidade.RepositorioIdentidadeMysql;
+import br.edu.scoa.academico.infraestrutura.identidade.SenhasPbkdf2;
+import br.edu.scoa.academico.infraestrutura.persistencia.MigracoesAcademico;
+import br.edu.scoa.academico.infraestrutura.persistencia.MigracoesAplicacao;
+import br.edu.scoa.academico.infraestrutura.persistencia.MigracoesIdentidade;
+import br.edu.scoa.academico.infraestrutura.persistencia.RepositorioAlunosMysql;
 import br.edu.scoa.fundacao.persistencia.ConfiguracaoBanco;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationVersion;
@@ -250,6 +261,121 @@ class DistribuicaoRecursosMysqlIT {
     }
 
     @Test
+    void somenteCoordenadorAtivoDefineLimiteDecideExecutaEConsultaSemGravarAcoesNegadas() throws SQLException {
+        var semCoordenacao = new GestaoDistribuicaoRecursos(new IdentidadeFalsa(false),
+                new RepositorioDistribuicaoRecursosMysql(banco), Clock.fixed(AGORA, ZoneOffset.UTC));
+        assertThrows(SecurityException.class,
+                () -> semCoordenacao.definirLimite(SESSAO, recursoId, 4, "limite-negado-qa03"));
+        assertThrows(SecurityException.class,
+                () -> semCoordenacao.solicitar(SESSAO, recursoId, centroOrigemId, centroDestinoId, 1, "sol-negada-qa03"));
+        assertEquals(0, scalar("SELECT COUNT(*) FROM limite_recurso WHERE recurso_id=" + recursoId));
+        assertEquals(0, scalar("SELECT COUNT(*) FROM operacao_distribuicao WHERE operacao_id IN ('limite-negado-qa03','sol-negada-qa03')"));
+
+        gestao.definirLimite(SESSAO, recursoId, 4, "limite-autorizado-qa03");
+        var solicitada = gestao.solicitar(SESSAO, recursoId, centroOrigemId, centroDestinoId, 2, "sol-autorizada-qa03");
+        assertThrows(SecurityException.class,
+                () -> semCoordenacao.aprovar(SESSAO, solicitada.id(), "Aprovação negada", "aprovacao-negada-qa03"));
+        assertThrows(SecurityException.class,
+                () -> semCoordenacao.recusar(SESSAO, solicitada.id(), "Recusa negada", "recusa-negada-qa03"));
+        assertThrows(SecurityException.class,
+                () -> semCoordenacao.executar(SESSAO, solicitada.id(), "execucao-negada-qa03"));
+        assertThrows(SecurityException.class,
+                () -> semCoordenacao.consultar(SESSAO, solicitada.id()));
+
+        assertEquals(EstadoDistribuicaoRecurso.SOLICITADA, gestao.consultar(SESSAO, solicitada.id()).estado());
+        assertEquals(1, scalar("SELECT COUNT(*) FROM distribuicao_recurso WHERE id=" + solicitada.id()));
+        assertEquals(2, scalar("SELECT COUNT(*) FROM operacao_distribuicao WHERE operacao_id IN ('limite-autorizado-qa03','sol-autorizada-qa03')"));
+        assertEquals(0, scalar("SELECT COUNT(*) FROM operacao_distribuicao WHERE distribuicao_id=" + solicitada.id() + " AND acao IN ('APROVACAO','RECUSA','EXECUCAO')"));
+
+        var aprovada = gestao.aprovar(SESSAO, solicitada.id(), "Aprovada por coordenador", "aprovacao-autorizada-qa03");
+        var executada = gestao.executar(SESSAO, solicitada.id(), "execucao-autorizada-qa03");
+        assertEquals(EstadoDistribuicaoRecurso.APROVADA, aprovada.estado());
+        assertEquals(EstadoDistribuicaoRecurso.EXECUTADA, executada.estado());
+        assertEquals(3, scalar("SELECT COUNT(*) FROM operacao_distribuicao WHERE distribuicao_id=" + solicitada.id()));
+    }
+
+    @Test
+    void identidadeRealAutorizaSomenteCoordenadorNaDistribuicaoMySql() throws Exception {
+        var raiz = bancoDeRaizDoTeste();
+        String schema = "scoa_qa03_auth_" + UUID.randomUUID().toString().replace("-", "");
+        try {
+            criarSchema(raiz, schema);
+            var bancoIntegrado = new ConfiguracaoBanco("jdbc:mysql://127.0.0.1:3308/" + schema,
+                    raiz.usuario(), raiz.senha());
+            MigracoesIdentidade.executar(bancoIntegrado);
+            MigracoesAplicacao.inicializarHistoricoAcademico(bancoIntegrado);
+            MigracoesAcademico.configurar(bancoIntegrado).migrate();
+            MigracoesAdministrativo.configurar(bancoIntegrado).migrate();
+
+            var senhas = new SenhasPbkdf2();
+            var repositorioIdentidade = new RepositorioIdentidadeMysql(bancoIntegrado, senhas);
+            var servicoIdentidade = new ServicoIdentidade(repositorioIdentidade, senhas,
+                    Clock.fixed(AGORA, ZoneOffset.UTC));
+            var coordenadorConta = repositorioIdentidade.inicializar("52998224725", "Coordenador QA03",
+                    "coordenador.qa03@example.invalid", "coord-qa03", senhas.gerar("CoordTeste123!".toCharArray()));
+            var sessaoCoordenador = servicoIdentidade.entrar("coord-qa03", "CoordTeste123!".toCharArray());
+
+            var pessoaComum = servicoIdentidade.criarPessoa(sessaoCoordenador, "93541134780", "Pessoa QA03",
+                    "pessoa.qa03@example.invalid", "");
+            new RepositorioAlunosMysql(bancoIntegrado).cadastrar(pessoaComum.pessoaId(),
+                    SituacaoCadastral.ATIVO, coordenadorConta.id());
+            servicoIdentidade.criarConta(sessaoCoordenador, pessoaComum.pessoaId(), "aluno-qa03",
+                    "PessoaTeste123!".toCharArray(), Perfil.ALUNO);
+            var sessaoComum = servicoIdentidade.entrar("aluno-qa03", "PessoaTeste123!".toCharArray());
+
+            var adaptadorReal = new AdaptadorIdentidadeParaAdministrativo(servicoIdentidade);
+            var repositorioAdministrativo = new RepositorioAdministrativoMysql(bancoIntegrado);
+            var gestaoAdministrativa = new GestaoAdministrativa(adaptadorReal, repositorioAdministrativo);
+            var setor = gestaoAdministrativa.cadastrarSetor(sessaoCoordenador, codigo("QA03S"),
+                    "Setor QA03", "Fixture sintética do teste integrado.");
+            var origem = gestaoAdministrativa.cadastrarCentroCusto(sessaoCoordenador, codigo("QA03O"),
+                    "Origem QA03", setor.id());
+            var destino = gestaoAdministrativa.cadastrarCentroCusto(sessaoCoordenador, codigo("QA03D"),
+                    "Destino QA03", setor.id());
+            var recurso = gestaoAdministrativa.cadastrarRecurso(sessaoCoordenador, codigo("QA03R"),
+                    "Recurso QA03", "Teste de integração");
+            var distribuicoes = new GestaoDistribuicaoRecursos(adaptadorReal,
+                    new RepositorioDistribuicaoRecursosMysql(bancoIntegrado), Clock.fixed(AGORA, ZoneOffset.UTC));
+
+            var negada = assertThrows(FalhaIdentidade.class,
+                    () -> distribuicoes.definirLimite(sessaoComum, recurso.id(), 4, "qa03-negada-limite"));
+            assertEquals(FalhaIdentidade.Codigo.NAO_AUTORIZADO, negada.codigo());
+            assertEquals(0, scalar(bancoIntegrado,
+                    "SELECT COUNT(*) FROM limite_recurso WHERE recurso_id=" + recurso.id()));
+            assertEquals(0, scalar(bancoIntegrado,
+                    "SELECT COUNT(*) FROM operacao_distribuicao WHERE operacao_id='qa03-negada-limite'"));
+
+            var limite = distribuicoes.definirLimite(sessaoCoordenador, recurso.id(), 4, "qa03-limite-real");
+            var solicitada = distribuicoes.solicitar(sessaoCoordenador, recurso.id(), origem.id(), destino.id(),
+                    2, "qa03-solicitacao-real");
+            var aprovada = distribuicoes.aprovar(sessaoCoordenador, solicitada.id(), "Aprovada no teste integrado.",
+                    "qa03-aprovacao-real");
+            var executada = distribuicoes.executar(sessaoCoordenador, solicitada.id(), "qa03-execucao-real");
+
+            assertEquals(4, limite.quantidadeMaxima());
+            assertEquals(EstadoDistribuicaoRecurso.SOLICITADA, solicitada.estado());
+            assertEquals(EstadoDistribuicaoRecurso.APROVADA, aprovada.estado());
+            assertEquals(EstadoDistribuicaoRecurso.EXECUTADA, executada.estado());
+            assertEquals(coordenadorConta.id(), executada.solicitanteId());
+            assertEquals(coordenadorConta.id(), executada.decisorId());
+            assertEquals(coordenadorConta.id(), executada.executorId());
+            assertEquals(0, scalar(bancoIntegrado,
+                    "SELECT COUNT(*) FROM operacao_distribuicao WHERE operacao_id='qa03-negada-limite'"));
+            assertEquals(3, scalar(bancoIntegrado,
+                    "SELECT COUNT(*) FROM operacao_distribuicao WHERE distribuicao_id=" + solicitada.id()));
+            assertEquals(3, scalar(bancoIntegrado,
+                    "SELECT COUNT(*) FROM operacao_distribuicao WHERE distribuicao_id=" + solicitada.id()
+                            + " AND usuario_id=" + coordenadorConta.id()
+                            + " AND acao IN ('SOLICITACAO','APROVACAO','EXECUCAO')"));
+            assertEquals(1, scalar(bancoIntegrado,
+                    "SELECT COUNT(*) FROM limite_recurso WHERE recurso_id=" + recurso.id()
+                            + " AND usuario_autor_id=" + coordenadorConta.id()));
+        } finally {
+            removerSchema(raiz, schema);
+        }
+    }
+
+    @Test
     void execucoesConcorrentesComMesmoOperacaoIdRegistramUmaUnicaExecucao() throws Exception {
         gestao.definirLimite(SESSAO, recursoId, 5, "limite-concorrencia");
         var solicitada = gestao.solicitar(SESSAO, recursoId, centroOrigemId, centroDestinoId, 2, "sol-concorrencia");
@@ -305,6 +431,13 @@ class DistribuicaoRecursosMysqlIT {
     private int scalar(String sql) throws SQLException {
         try (var c = banco.abrir(); var q = c.createStatement(); var r = q.executeQuery(sql)) {
             assertTrue(r.next()); return r.getInt(1);
+        }
+    }
+
+    private static int scalar(ConfiguracaoBanco bancoConsulta, String sql) throws SQLException {
+        try (var c = bancoConsulta.abrir(); var s = c.createStatement(); var r = s.executeQuery(sql)) {
+            assertTrue(r.next());
+            return r.getInt(1);
         }
     }
     private static int contarTabela(ConfiguracaoBanco banco, String tabela) throws SQLException {

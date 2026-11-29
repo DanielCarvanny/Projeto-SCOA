@@ -64,7 +64,29 @@ class MovimentacoesEstoqueMysqlIT {
             assertEquals(1,sucesso);
             assertEquals(1,gestao.consultarSituacao(produtoId).saldo());
             try(var c=banco.abrir();var s=c.createStatement();var r=s.executeQuery("SELECT saldo FROM produto WHERE id="+produtoId)) { r.next(); assertEquals(1,r.getInt(1)); }
+            assertEquals(1, scalar("SELECT COUNT(*) FROM movimentacao_estoque WHERE produto_id="+produtoId+" AND tipo='SAIDA'"),
+                    "A saída vencedora deve manter um único evento no histórico.");
+            assertEquals(1, scalar("SELECT COUNT(*) FROM movimentacao_estoque WHERE produto_id="+produtoId+" AND operacao_id IN ('conc-saida-a','conc-saida-b')"),
+                    "A operação concorrente que confirmou deve possuir um evento auditável.");
+            assertEquals(saldoProduto(), saldoPelasMovimentacoes(),
+                    "O saldo persistido deve corresponder às entradas e saídas registradas.");
         } finally { pool.shutdownNow(); }
+    }
+
+    private int saldoProduto() throws Exception {
+        return scalar("SELECT saldo FROM produto WHERE id="+produtoId);
+    }
+
+    private int saldoPelasMovimentacoes() throws Exception {
+        return scalar("SELECT COALESCE(SUM(CASE WHEN tipo='ENTRADA' THEN quantidade ELSE -quantidade END),0) " +
+                "FROM movimentacao_estoque WHERE produto_id="+produtoId);
+    }
+
+    private int scalar(String sql) throws Exception {
+        try(var c=banco.abrir();var s=c.createStatement();var r=s.executeQuery(sql)) {
+            assertTrue(r.next());
+            return r.getInt(1);
+        }
     }
 
     private int saidaConcorrente(CountDownLatch inicio,String operacao) {
