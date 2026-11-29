@@ -36,6 +36,9 @@ class AdministrativoMysqlIT {
         repositorio = new RepositorioAdministrativoMysql(banco);
         try (var c = banco.abrir(); var q = c.createStatement()) {
             assertEquals("scoa_test", c.getCatalog());
+            q.executeUpdate("DELETE FROM operacao_distribuicao");
+            q.executeUpdate("DELETE FROM distribuicao_recurso");
+            q.executeUpdate("DELETE FROM limite_recurso");
             q.executeUpdate("DELETE FROM funcionario");
             q.executeUpdate("DELETE FROM centro_custo");
             q.executeUpdate("DELETE FROM recurso");
