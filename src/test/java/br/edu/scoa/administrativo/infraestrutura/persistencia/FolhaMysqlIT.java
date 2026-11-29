@@ -47,6 +47,8 @@ class FolhaMysqlIT {
             q.executeUpdate("DELETE FROM operacao_distribuicao");
             q.executeUpdate("DELETE FROM distribuicao_recurso");
             q.executeUpdate("DELETE FROM limite_recurso");
+            q.executeUpdate("DELETE FROM emissao_folha");
+            q.executeUpdate("DELETE FROM validacao_folha");
             q.executeUpdate("DELETE FROM operacao_folha");
             q.executeUpdate("DELETE FROM resultado_folha_rubrica");
             q.executeUpdate("DELETE FROM resultado_folha_funcionario");
@@ -66,16 +68,18 @@ class FolhaMysqlIT {
         folha=new GestaoFolha(identidade,(sessao,pessoaId)->true,new RepositorioFolhaMysql(banco),repoAdmin,Clock.fixed(AGORA,ZoneOffset.UTC));
     }
 
-    @Test void v004InstalaEmBancoLimpoEAtualizaBancoExistenteV003() throws Exception {
+    @Test void v006InstalaEmBancoLimpoEAtualizaBancoExistenteV005() throws Exception {
         assertTrue(aplicada("004"));
         assertTrue(aplicada("005"));
-        var raiz=bancoRaiz(); String limpo="scoa_adm03a_"+UUID.randomUUID().toString().replace("-","");
+        assertTrue(aplicada("006"));
+        var raiz=bancoRaiz(); String limpo="scoa_adm03b_"+UUID.randomUUID().toString().replace("-","");
         try {
             criarSchema(raiz,limpo); var isolado=conexao(raiz,limpo);
             MigracoesAdministrativo.configurar(isolado).migrate();
-            assertTrue(MigracoesAdministrativo.configurar(isolado).info().applied().length>=5);
+            assertTrue(MigracoesAdministrativo.configurar(isolado).info().applied().length>=6);
+            assertTrue(aplicadas(isolado,"006"));
         } finally { removerSchema(raiz,limpo); }
-        String upgrade="scoa_adm03a_up_"+UUID.randomUUID().toString().replace("-","");
+        String upgrade="scoa_adm03b_up_"+UUID.randomUUID().toString().replace("-","");
         try {
             criarSchema(raiz,upgrade); var isolado=conexao(raiz,upgrade);
             Flyway.configure().dataSource(isolado.url(),isolado.usuario(),isolado.senha())
@@ -86,8 +90,90 @@ class FolhaMysqlIT {
             MigracoesAdministrativo.configurar(isolado).migrate();
             assertTrue(aplicadas(isolado,"004") && aplicadas(isolado,"005"));
             MigracoesAdministrativo.configurar(isolado).migrate();
-            assertTrue(aplicadas(isolado,"004") && aplicadas(isolado,"005"));
+            assertTrue(aplicadas(isolado,"004") && aplicadas(isolado,"005") && aplicadas(isolado,"006"));
         } finally { removerSchema(raiz,upgrade); }
+    }
+
+    @Test void validaEmiteEReexecutaSemAlterarCalculoNemDuplicarAuditoria() throws Exception {
+        prepararParametro(1);
+        folha.registrarRubrica(SESSAO,funcionarioId,RubricaRemuneratoria.TipoRubrica.ACRESCIMO,"BONUS","Adicional",new BigDecimal("125.50"),LocalDate.of(2026,1,1),null,"ato","rubrica-03b-bonus");
+        folha.registrarRubrica(SESSAO,funcionarioId,RubricaRemuneratoria.TipoRubrica.DESCONTO,"DESC","Desconto",new BigDecimal("25.50"),LocalDate.of(2026,1,1),null,"ato","rubrica-03b-desc");
+        var excluido=cadastros.cadastrarFuncionario(SESSAO,990002,centroId,TipoVinculoFuncionario.TERCEIRIZADO);
+        var calculo=folha.calcular(SESSAO,competencia(),"fechamento","calc-03b");
+
+        assertThrows(IllegalStateException.class,()->folha.emitirConsolidado(SESSAO,competencia(),"relatório","emissao-antes-validar"));
+        assertThrows(IllegalArgumentException.class,()->folha.emitirDemonstrativo(SESSAO,competencia(),funcionarioId,"demonstrativo","demonstrativo-antes-validar"));
+        assertEquals(0,scalar("SELECT COUNT(*) FROM emissao_folha"));
+
+        var validacao=folha.validar(SESSAO,competencia(),"fechamento conferido","validacao-03b");
+        var validacaoRepetida=folha.validar(SESSAO,competencia(),"fechamento conferido","validacao-03b");
+        assertEquals(validacao.id(),validacaoRepetida.id());
+        assertEquals(AGORA,validacao.instanteUtc());
+        assertEquals(1,scalar("SELECT COUNT(*) FROM validacao_folha"));
+        assertTrue(new RepositorioFolhaMysql(banco).competenciaValidada(competencia()));
+        assertThrows(IllegalStateException.class,()->folha.validar(SESSAO,competencia(),"outro ato","validacao-divergente"));
+        assertThrows(IllegalStateException.class,()->folha.calcular(SESSAO,competencia(),"recalcular","calc-depois-validar"));
+
+        var consolidado=folha.emitirConsolidado(SESSAO,competencia(),"relatório aprovado","emissao-consolidado-03b");
+        assertEquals(new BigDecimal("1125.50"),consolidado.totalBruto());
+        assertEquals(new BigDecimal("25.50"),consolidado.totalDescontos());
+        assertEquals(new BigDecimal("1100.00"),consolidado.totalLiquido());
+        assertEquals(1,consolidado.elegiveis().size());
+        assertEquals(1,consolidado.excluidos().size());
+        assertEquals(excluido.id(),consolidado.excluidos().getFirst().funcionarioId());
+        assertEquals("VINCULO_TERCEIRIZADO",consolidado.excluidos().getFirst().motivoExclusao());
+        var consolidadoRepetido=folha.emitirConsolidado(SESSAO,competencia(),"relatório aprovado","emissao-consolidado-03b");
+        assertEquals(consolidado.emissao().id(),consolidadoRepetido.emissao().id());
+
+        var demonstrativo=folha.emitirDemonstrativo(SESSAO,competencia(),funcionarioId,"contracheque","emissao-individual-03b");
+        assertEquals(new BigDecimal("1000.00"),demonstrativo.resultado().salarioBase());
+        assertEquals(new BigDecimal("1125.50"),demonstrativo.resultado().bruto());
+        assertEquals(new BigDecimal("25.50"),demonstrativo.resultado().totalDescontos());
+        assertEquals(new BigDecimal("1100.00"),demonstrativo.resultado().liquido());
+        assertEquals(AGORA,demonstrativo.emissao().instanteUtc());
+        assertEquals(demonstrativo.emissao().id(),folha.emitirDemonstrativo(SESSAO,competencia(),funcionarioId,"contracheque","emissao-individual-03b").emissao().id());
+        assertThrows(IllegalArgumentException.class,()->folha.emitirDemonstrativo(SESSAO,competencia(),excluido.id(),"contracheque","emissao-excluido-03b"));
+        assertThrows(IllegalStateException.class,()->folha.emitirDemonstrativo(SESSAO,competencia(),funcionarioId,"outro conteúdo","emissao-consolidado-03b"));
+
+        assertEquals(calculo.id(),new RepositorioFolhaMysql(banco).consultarCalculoAtivo(competencia()).orElseThrow().id());
+        assertEquals(new BigDecimal("1100.00"),new RepositorioFolhaMysql(banco).consultarCalculoAtivo(competencia()).orElseThrow().totalLiquido());
+        assertEquals(2,scalar("SELECT COUNT(*) FROM emissao_folha"));
+        assertEquals(2,scalar("SELECT COUNT(*) FROM operacao_folha WHERE acao LIKE 'EMISSAO_%'"));
+        assertEquals(1,scalar("SELECT COUNT(*) FROM validacao_folha WHERE instante_utc='2026-11-28 16:30:00.000000'"));
+    }
+
+    @Test void contaAtivaSomenteEmiteProprioDemonstrativoENuncaConsolidado() {
+        prepararParametro(1);
+        var outro=cadastros.cadastrarFuncionario(SESSAO,990002,centroId,TipoVinculoFuncionario.EFETIVO);
+        folha.definirParametro(SESSAO,outro.id(),new BigDecimal("800.00"),LocalDate.of(2026,1,1),null,"Ato salarial","param-outro-03b");
+        folha.calcular(SESSAO,competencia(),"fechamento","calc-acesso-03b");
+        folha.validar(SESSAO,competencia(),"conferência","validacao-acesso-03b");
+
+        var propria=new GestaoFolha(new IdentidadeFalsa(false,990001),(s,p)->true,new RepositorioFolhaMysql(banco),new RepositorioAdministrativoMysql(banco),Clock.fixed(AGORA,ZoneOffset.UTC));
+        assertEquals(funcionarioId,propria.emitirDemonstrativo(SESSAO,competencia(),funcionarioId,"próprio","demo-proprio-03b").resultado().funcionarioId());
+        assertThrows(SecurityException.class,()->propria.emitirDemonstrativo(SESSAO,competencia(),outro.id(),"alheio","demo-alheio-03b"));
+        assertThrows(SecurityException.class,()->propria.emitirConsolidado(SESSAO,competencia(),"consolidado","consolidado-negado-03b"));
+        assertThrows(SecurityException.class,()->propria.validar(SESSAO,competencia(),"validação","validacao-negada-03b"));
+        assertEquals(1,scalar("SELECT COUNT(*) FROM emissao_folha"));
+    }
+
+    @Test void validacoesEEmissoesConcorrentesComMesmoOperacaoIdSaoIdempotentes() throws Exception {
+        prepararParametro(1); folha.calcular(SESSAO,competencia(),"concorrência","calc-concorrencia-03b");
+        var barreira=new CountDownLatch(1); var pool=Executors.newFixedThreadPool(2);
+        try {
+            var a=pool.submit(()->validarApos(barreira)); var b=pool.submit(()->validarApos(barreira)); barreira.countDown();
+            assertEquals(a.get(10,TimeUnit.SECONDS).id(),b.get(10,TimeUnit.SECONDS).id());
+            var c=Executors.newFixedThreadPool(2);
+            try {
+                var inicio=new CountDownLatch(1);
+                var x=c.submit(()->emitirConsolidadoApos(inicio)); var y=c.submit(()->emitirConsolidadoApos(inicio)); inicio.countDown();
+                assertEquals(x.get(10,TimeUnit.SECONDS).emissao().id(),y.get(10,TimeUnit.SECONDS).emissao().id());
+            } finally { c.shutdownNow(); }
+        } finally { pool.shutdownNow(); }
+        assertEquals(1,scalar("SELECT COUNT(*) FROM validacao_folha"));
+        assertEquals(1,scalar("SELECT COUNT(*) FROM emissao_folha"));
+        assertThrows(IllegalStateException.class,()->folha.emitirDemonstrativo(SESSAO,competencia(),funcionarioId,"conflito de ação","validacao-concorrente-03b"));
+        assertEquals(1,scalar("SELECT COUNT(*) FROM emissao_folha"));
     }
 
     @Test void persisteMemoriaDeParametrosRubricasTotaisEExclusoes() throws Exception {
@@ -233,6 +319,8 @@ class FolhaMysqlIT {
     private void prepararParametro(long pessoa) {
         folha.definirParametro(SESSAO,funcionarioId,new BigDecimal("1000.00"),LocalDate.of(2026,1,1),null,"Ato salarial","param-salario");
     }
+    private ValidacaoFolha validarApos(CountDownLatch b) { try { b.await(); return folha.validar(SESSAO,competencia(),"validação concorrente","validacao-concorrente-03b"); } catch(InterruptedException e) { Thread.currentThread().interrupt(); throw new RuntimeException(e); } }
+    private ConsolidadoFolha emitirConsolidadoApos(CountDownLatch b) { try { b.await(); return folha.emitirConsolidado(SESSAO,competencia(),"emissão concorrente","consolidado-concorrente-03b"); } catch(InterruptedException e) { Thread.currentThread().interrupt(); throw new RuntimeException(e); } }
     private CalculoFolha calcularApos(CountDownLatch b,String op) { try { b.await(); return folha.calcular(SESSAO,competencia(),"concorrência",op); } catch(InterruptedException e) { Thread.currentThread().interrupt(); throw new RuntimeException(e); } }
     private ParametroRemuneratorio salvarParametroApos(CountDownLatch b,String salario) { try { b.await(); return folha.definirParametro(SESSAO,funcionarioId,new BigDecimal(salario),LocalDate.of(2026,1,1),null,"Ato salarial","param-concorrente"); } catch(InterruptedException e) { Thread.currentThread().interrupt(); throw new RuntimeException(e); } }
     private static CompetenciaFolha competencia() { return new CompetenciaFolha(YearMonth.of(2026,11)); }
@@ -245,9 +333,11 @@ class FolhaMysqlIT {
     private static void criarSchema(ConfiguracaoBanco root,String schema) throws SQLException { try(var c=root.abrir();var q=c.createStatement()){q.execute("CREATE DATABASE `"+schema+"` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");} }
     private static void removerSchema(ConfiguracaoBanco root,String schema) throws SQLException { try(var c=root.abrir();var q=c.createStatement()){q.execute("DROP DATABASE IF EXISTS `"+schema+"`");} }
     private static final class IdentidadeFalsa implements IdentidadeParaAdministrativo {
-        private final boolean coordenador; IdentidadeFalsa(boolean c){coordenador=c;}
-        public SessaoAdministrativa exigirContaAtiva(Object s){return new SessaoAdministrativa(700,900001);}
-        public SessaoAdministrativa exigirCoordenadorAtivo(Object s){if(!coordenador)throw new SecurityException("Somente coordenador ativo.");return new SessaoAdministrativa(700,900001);}
+        private final boolean coordenador; private final long pessoaId;
+        IdentidadeFalsa(boolean c){this(c,900001);}
+        IdentidadeFalsa(boolean c,long pessoaId){coordenador=c;this.pessoaId=pessoaId;}
+        public SessaoAdministrativa exigirContaAtiva(Object s){return new SessaoAdministrativa(700,pessoaId);}
+        public SessaoAdministrativa exigirCoordenadorAtivo(Object s){if(!coordenador)throw new SecurityException("Somente coordenador ativo.");return new SessaoAdministrativa(700,pessoaId);}
         public boolean pessoaExiste(Object s,long id){return true;}
     }
 }

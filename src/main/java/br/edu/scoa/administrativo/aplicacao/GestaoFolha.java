@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 public final class GestaoFolha {
     private final IdentidadeParaAdministrativo identidade;
@@ -61,5 +62,46 @@ public final class GestaoFolha {
         }
         return repositorio.calcular(competencia, autor, relogio.instant(), origemNormalizada,
                 operacaoNormalizada, Map.copyOf(completude));
+    }
+
+    public ValidacaoFolha validar(Object sessao, CompetenciaFolha competencia, String origem, String operacaoId) {
+        long validador = identidade.exigirCoordenadorAtivo(sessao).usuarioId();
+        return repositorio.validar(Objects.requireNonNull(competencia), validador, relogio.instant(),
+                ParametroRemuneratorio.texto(origem, "Origem"), ParametroRemuneratorio.operacao(operacaoId));
+    }
+
+    public ConsolidadoFolha emitirConsolidado(Object sessao, CompetenciaFolha competencia,
+                                               String origem, String operacaoId) {
+        long autor = identidade.exigirCoordenadorAtivo(sessao).usuarioId();
+        return repositorio.emitirConsolidado(Objects.requireNonNull(competencia), autor, relogio.instant(),
+                ParametroRemuneratorio.texto(origem, "Origem"), ParametroRemuneratorio.operacao(operacaoId));
+    }
+
+    public DemonstrativoFolha emitirDemonstrativo(Object sessao, CompetenciaFolha competencia,
+                                                   long funcionarioId, String origem, String operacaoId) {
+        SessaoAdministrativa conta = identidade.exigirContaAtiva(sessao);
+        boolean coordenador = false;
+        SessaoAdministrativa sessaoCoordenador = null;
+        try {
+            sessaoCoordenador = identidade.exigirCoordenadorAtivo(sessao);
+            coordenador = true;
+        } catch (RuntimeException falhaAoVerificarPerfil) {
+            // A conta foi validada antes da consulta; confirme que continua ativa antes de permitir apenas o próprio registro.
+            SessaoAdministrativa confirmada = identidade.exigirContaAtiva(sessao);
+            if (confirmada.usuarioId() != conta.usuarioId() || confirmada.pessoaId() != conta.pessoaId())
+                throw new SecurityException("Sessão institucional inconsistente.", falhaAoVerificarPerfil);
+        }
+        if (coordenador && (sessaoCoordenador.usuarioId() != conta.usuarioId() || sessaoCoordenador.pessoaId() != conta.pessoaId()))
+            throw new SecurityException("Sessão institucional inconsistente.");
+
+        CompetenciaFolha comp = Objects.requireNonNull(competencia);
+        Optional<ResultadoFolhaFuncionario> resultado = repositorio.consultarResultadoValidado(comp, funcionarioId);
+        if (!coordenador && (resultado.isEmpty() || resultado.get().pessoaId() != conta.pessoaId()))
+            throw new SecurityException("Acesso ao demonstrativo não autorizado.");
+        if (resultado.isEmpty() || !resultado.get().elegivel())
+            throw new IllegalArgumentException("Demonstrativo indisponível para este funcionário.");
+
+        return repositorio.emitirDemonstrativo(comp, funcionarioId, conta.usuarioId(), relogio.instant(),
+                ParametroRemuneratorio.texto(origem, "Origem"), ParametroRemuneratorio.operacao(operacaoId));
     }
 }

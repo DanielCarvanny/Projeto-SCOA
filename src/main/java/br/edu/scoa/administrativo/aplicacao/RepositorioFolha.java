@@ -17,4 +17,11 @@ public interface RepositorioFolha {
     CalculoFolha calcular(CompetenciaFolha competencia, long autorId, Instant instanteUtc,
                           String origem, String operacaoId, Map<Long, Boolean> cadastroCompletoPorPessoa);
     boolean competenciaValidada(CompetenciaFolha competencia);
+    ValidacaoFolha validar(CompetenciaFolha competencia, long validadorId, Instant instanteUtc,
+                           String origem, String operacaoId);
+    Optional<ResultadoFolhaFuncionario> consultarResultadoValidado(CompetenciaFolha competencia, long funcionarioId);
+    ConsolidadoFolha emitirConsolidado(CompetenciaFolha competencia, long autorId, Instant instanteUtc,
+                                       String origem, String operacaoId);
+    DemonstrativoFolha emitirDemonstrativo(CompetenciaFolha competencia, long funcionarioId, long autorId,
+                                            Instant instanteUtc, String origem, String operacaoId);
 }

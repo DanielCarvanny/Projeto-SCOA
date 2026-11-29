@@ -1,6 +1,6 @@
 package br.edu.scoa.administrativo.infraestrutura.persistencia;
 
-import br.edu.scoa.administrativo.aplicacao.RepositorioFolha;
+import br.edu.scoa.administrativo.aplicacao.*;
 import br.edu.scoa.administrativo.dominio.*;
 import br.edu.scoa.fundacao.persistencia.ConfiguracaoBanco;
 
@@ -120,6 +120,93 @@ public final class RepositorioFolhaMysql implements RepositorioFolha {
         } catch(SQLException e) { throw falha(e); }
     }
 
+    @Override public ValidacaoFolha validar(CompetenciaFolha competencia, long validadorId, Instant instanteUtc,
+                                             String origem, String operacaoId) {
+        LocalDate data = Objects.requireNonNull(competencia).valor().atDay(1);
+        Instant instante = Objects.requireNonNull(instanteUtc);
+        String origemN = ParametroRemuneratorio.texto(origem, "Origem");
+        String operacaoN = ParametroRemuneratorio.operacao(operacaoId);
+        try {
+            return transacao(c -> {
+                int versaoAtiva;
+                boolean validada;
+                try (var q=c.prepareStatement("SELECT versao_ativa,validada FROM competencia_folha WHERE competencia=? FOR UPDATE")) {
+                    q.setDate(1, Date.valueOf(data));
+                    try (var r=q.executeQuery()) {
+                        if (!r.next()) throw new IllegalArgumentException("Não existe cálculo para a competência.");
+                        versaoAtiva=r.getInt(1); validada=r.getBoolean(2);
+                    }
+                }
+                Operacao existente=operacao(c,operacaoN);
+                if (existente!=null) return validacaoIdempotente(c, existente, competencia, validadorId, origemN);
+                if (validada) throw new IllegalStateException("Competência já validada.");
+                if (versaoAtiva<=0) throw new IllegalArgumentException("Não existe cálculo para a competência.");
+                CalculoFolha calculo=calcularPorVersao(c,data,versaoAtiva);
+                if (calculo==null || !calculo.ativo()) throw new IllegalStateException("Cálculo ativo da competência não encontrado.");
+
+                long id;
+                try (var q=c.prepareStatement("INSERT INTO validacao_folha(competencia,calculo_id,versao_calculo,validador_id,instante_utc,origem,operacao_id) VALUES(?,?,?,?,?,?,?)",Statement.RETURN_GENERATED_KEYS)) {
+                    q.setDate(1,Date.valueOf(data)); q.setLong(2,calculo.id()); q.setInt(3,calculo.versao()); q.setLong(4,validadorId);
+                    q.setTimestamp(5,Timestamp.from(instante)); q.setString(6,origemN); q.setString(7,operacaoN); q.executeUpdate();
+                    try (var k=q.getGeneratedKeys()) { if(!k.next()) throw new SQLException("ID da validação ausente."); id=k.getLong(1); }
+                }
+                try (var q=c.prepareStatement("UPDATE competencia_folha SET validada=TRUE WHERE competencia=? AND validada=FALSE")) {
+                    q.setDate(1,Date.valueOf(data));
+                    if(q.executeUpdate()!=1) throw new IllegalStateException("Competência já validada por outra operação.");
+                }
+                inserirOperacao(c,operacaoN,"VALIDACAO",data,null,id,validadorId,instante,origemN);
+                return new ValidacaoFolha(id,competencia,calculo.id(),calculo.versao(),validadorId,instante,origemN,operacaoN);
+            });
+        } catch (ChaveUnicaException e) { return recuperarValidacao(competencia,validadorId,origemN,operacaoN,e); }
+    }
+
+    @Override public Optional<ResultadoFolhaFuncionario> consultarResultadoValidado(CompetenciaFolha competencia,long funcionarioId) {
+        try (var c=banco.abrir()) {
+            PacoteValidado pacote=carregarPacoteValidado(c,competencia,false,false);
+            if (pacote==null) return Optional.empty();
+            return pacote.calculo.resultados().stream().filter(r->r.funcionarioId()==funcionarioId).findFirst();
+        } catch(SQLException e) { throw falha(e); }
+    }
+
+    @Override public ConsolidadoFolha emitirConsolidado(CompetenciaFolha competencia,long autorId,Instant instanteUtc,
+                                                         String origem,String operacaoId) {
+        LocalDate data=Objects.requireNonNull(competencia).valor().atDay(1);
+        Instant instante=Objects.requireNonNull(instanteUtc); String origemN=ParametroRemuneratorio.texto(origem,"Origem");
+        String operacaoN=ParametroRemuneratorio.operacao(operacaoId);
+        try {
+            return transacao(c -> {
+                PacoteValidado pacote=carregarPacoteValidado(c,competencia,true,true);
+                Operacao existente=operacao(c,operacaoN);
+                if(existente!=null) return consolidadoIdempotente(c,existente,pacote,autorId,origemN);
+                EmissaoFolha emissao=inserirEmissao(c,pacote.validacao,EmissaoFolha.Tipo.CONSOLIDADO,null,null,autorId,instante,origemN,operacaoN);
+                inserirOperacao(c,operacaoN,"EMISSAO_CONSOLIDADO",data,null,emissao.id(),autorId,instante,origemN);
+                return consolidado(pacote.validacao,pacote.calculo,emissao);
+            });
+        } catch(ChaveUnicaException e) { return recuperarConsolidado(competencia,autorId,origemN,operacaoN,e); }
+    }
+
+    @Override public DemonstrativoFolha emitirDemonstrativo(CompetenciaFolha competencia,long funcionarioId,long autorId,
+                                                             Instant instanteUtc,String origem,String operacaoId) {
+        LocalDate data=Objects.requireNonNull(competencia).valor().atDay(1);
+        Instant instante=Objects.requireNonNull(instanteUtc); String origemN=ParametroRemuneratorio.texto(origem,"Origem");
+        String operacaoN=ParametroRemuneratorio.operacao(operacaoId);
+        try {
+            return transacao(c -> {
+                PacoteValidado pacote=carregarPacoteValidado(c,competencia,true,true);
+                Operacao existente=operacao(c,operacaoN);
+                if(existente!=null) return demonstrativoIdempotente(c,existente,pacote,funcionarioId,autorId,origemN);
+                ResultadoFolhaFuncionario resultado=pacote.calculo.resultados().stream()
+                        .filter(r->r.funcionarioId()==funcionarioId).findFirst()
+                        .filter(ResultadoFolhaFuncionario::elegivel)
+                        .orElseThrow(()->new IllegalArgumentException("Demonstrativo indisponível para este funcionário."));
+                long resultadoId=idResultado(c,pacote.calculo.id(),funcionarioId);
+                EmissaoFolha emissao=inserirEmissao(c,pacote.validacao,EmissaoFolha.Tipo.DEMONSTRATIVO,funcionarioId,resultadoId,autorId,instante,origemN,operacaoN);
+                inserirOperacao(c,operacaoN,"EMISSAO_DEMONSTRATIVO",data,funcionarioId,emissao.id(),autorId,instante,origemN);
+                return demonstrativo(pacote.validacao,pacote.calculo,resultado,emissao);
+            });
+        } catch(ChaveUnicaException e) { return recuperarDemonstrativo(competencia,funcionarioId,autorId,origemN,operacaoN,e); }
+    }
+
     @Override public CalculoFolha calcular(CompetenciaFolha competenciaObjeto, long autorId, Instant instanteUtc,
             String origem, String operacaoId, Map<Long, Boolean> cadastroCompletoPorPessoa) {
         var competencia = Objects.requireNonNull(competenciaObjeto);
@@ -180,6 +267,157 @@ public final class RepositorioFolhaMysql implements RepositorioFolha {
 
     private static BigDecimal somar(List<ResultadoFolhaFuncionario> resultados, java.util.function.Function<ResultadoFolhaFuncionario, BigDecimal> campo) {
         return CalculoFolha.moeda(resultados.stream().filter(ResultadoFolhaFuncionario::elegivel).map(campo).reduce(BigDecimal.ZERO, BigDecimal::add));
+    }
+
+    private static CalculoFolha calcularPorVersao(Connection c,LocalDate competencia,int versao) throws SQLException {
+        try(var q=c.prepareStatement("SELECT id FROM calculo_folha WHERE competencia=? AND versao=? AND ativo=TRUE")) {
+            q.setDate(1,Date.valueOf(competencia)); q.setInt(2,versao);
+            try(var r=q.executeQuery()) { return r.next()?carregarCalculo(c,r.getLong(1)):null; }
+        }
+    }
+
+    private static PacoteValidado carregarPacoteValidado(Connection c,CompetenciaFolha competencia,
+                                                          boolean bloquear,boolean exigir) throws SQLException {
+        LocalDate data=Objects.requireNonNull(competencia).valor().atDay(1);
+        int versao; boolean validada;
+        try(var q=c.prepareStatement("SELECT versao_ativa,validada FROM competencia_folha WHERE competencia=?"+(bloquear?" FOR UPDATE":""))) {
+            q.setDate(1,Date.valueOf(data));
+            try(var r=q.executeQuery()) {
+                if(!r.next()) { if(exigir) throw new IllegalStateException("Competência ainda não foi validada."); return null; }
+                versao=r.getInt(1); validada=r.getBoolean(2);
+            }
+        }
+        if(!validada || versao<=0) { if(exigir) throw new IllegalStateException("Somente cálculo validado pode ser emitido."); return null; }
+        ValidacaoFolha validacao=validacaoPorCompetencia(c,data);
+        if(validacao==null || validacao.versaoCalculo()!=versao) throw new IllegalStateException("Validação não corresponde ao cálculo ativo.");
+        CalculoFolha calculo=carregarCalculo(c,validacao.calculoId());
+        if(calculo==null || !calculo.ativo() || !calculo.competencia().equals(competencia) || calculo.versao()!=versao)
+            throw new IllegalStateException("Cálculo validado não está disponível.");
+        return new PacoteValidado(validacao,calculo);
+    }
+
+    private static ValidacaoFolha validacaoPorCompetencia(Connection c,LocalDate data) throws SQLException {
+        try(var q=c.prepareStatement("SELECT * FROM validacao_folha WHERE competencia=?")) {
+            q.setDate(1,Date.valueOf(data)); try(var r=q.executeQuery()) { return r.next()?validacao(r):null; }
+        }
+    }
+
+    private static ValidacaoFolha validacaoPorId(Connection c,long id) throws SQLException {
+        try(var q=c.prepareStatement("SELECT * FROM validacao_folha WHERE id=?")) {
+            q.setLong(1,id); try(var r=q.executeQuery()) { return r.next()?validacao(r):null; }
+        }
+    }
+
+    private static ValidacaoFolha validacao(ResultSet r) throws SQLException {
+        LocalDate data=r.getDate("competencia").toLocalDate();
+        return new ValidacaoFolha(r.getLong("id"),new CompetenciaFolha(java.time.YearMonth.from(data)),
+                r.getLong("calculo_id"),r.getInt("versao_calculo"),r.getLong("validador_id"),
+                r.getTimestamp("instante_utc").toInstant(),r.getString("origem"),r.getString("operacao_id"));
+    }
+
+    private static ValidacaoFolha validacaoIdempotente(Connection c,Operacao op,CompetenciaFolha competencia,
+                                                        long autor,String origem) throws SQLException {
+        if(!"VALIDACAO".equals(op.acao) || !competencia.valor().atDay(1).equals(op.competencia)
+                || op.funcionarioId!=null || op.autorId!=autor || !op.origem.equals(origem)) return conflitoOperacao();
+        ValidacaoFolha salvo=validacaoPorId(c,op.entidadeId);
+        if(salvo==null || !salvo.competencia().equals(competencia) || salvo.validadorId()!=autor || !salvo.origem().equals(origem))
+            return conflitoOperacao();
+        return salvo;
+    }
+
+    private static EmissaoFolha inserirEmissao(Connection c,ValidacaoFolha validacao,EmissaoFolha.Tipo tipo,
+                                                Long funcionarioId,Long resultadoId,long autor,Instant instante,
+                                                String origem,String operacaoId) throws SQLException {
+        long id;
+        try(var q=c.prepareStatement("INSERT INTO emissao_folha(validacao_id,tipo,funcionario_id,resultado_id,autor_id,instante_utc,origem,operacao_id) VALUES(?,?,?,?,?,?,?,?)",Statement.RETURN_GENERATED_KEYS)) {
+            q.setLong(1,validacao.id()); q.setString(2,tipo.name());
+            if(funcionarioId==null) q.setNull(3,java.sql.Types.BIGINT); else q.setLong(3,funcionarioId);
+            if(resultadoId==null) q.setNull(4,java.sql.Types.BIGINT); else q.setLong(4,resultadoId);
+            q.setLong(5,autor); q.setTimestamp(6,Timestamp.from(instante)); q.setString(7,origem); q.setString(8,operacaoId); q.executeUpdate();
+            try(var k=q.getGeneratedKeys()) { if(!k.next()) throw new SQLException("ID da emissão ausente."); id=k.getLong(1); }
+        }
+        return new EmissaoFolha(id,validacao.id(),tipo,funcionarioId,autor,instante,origem,operacaoId);
+    }
+
+    private static EmissaoFolha emissaoPorId(Connection c,long id) throws SQLException {
+        try(var q=c.prepareStatement("SELECT * FROM emissao_folha WHERE id=?")) {
+            q.setLong(1,id); try(var r=q.executeQuery()) {
+                if(!r.next()) return null;
+                long funcionario=r.getLong("funcionario_id"); Long funcionarioId=r.wasNull()?null:funcionario;
+                return new EmissaoFolha(r.getLong("id"),r.getLong("validacao_id"),EmissaoFolha.Tipo.valueOf(r.getString("tipo")),
+                        funcionarioId,r.getLong("autor_id"),r.getTimestamp("instante_utc").toInstant(),r.getString("origem"),r.getString("operacao_id"));
+            }
+        }
+    }
+
+    private static long idResultado(Connection c,long calculoId,long funcionarioId) throws SQLException {
+        try(var q=c.prepareStatement("SELECT id FROM resultado_folha_funcionario WHERE calculo_id=? AND funcionario_id=? AND elegivel=TRUE")) {
+            q.setLong(1,calculoId); q.setLong(2,funcionarioId);
+            try(var r=q.executeQuery()) { if(!r.next()) throw new IllegalArgumentException("Demonstrativo indisponível para este funcionário."); return r.getLong(1); }
+        }
+    }
+
+    private static ConsolidadoFolha consolidado(PacoteValidado pacote,EmissaoFolha emissao) {
+        return consolidado(pacote.validacao,pacote.calculo,emissao);
+    }
+    private static ConsolidadoFolha consolidado(ValidacaoFolha validacao,CalculoFolha calculo,EmissaoFolha emissao) {
+        var elegiveis=calculo.resultados().stream().filter(ResultadoFolhaFuncionario::elegivel).toList();
+        var excluidos=calculo.resultados().stream().filter(r->!r.elegivel()).toList();
+        return new ConsolidadoFolha(validacao,emissao,calculo.id(),calculo.versao(),elegiveis,excluidos,
+                calculo.totalBruto(),calculo.totalDescontos(),calculo.totalLiquido());
+    }
+    private static DemonstrativoFolha demonstrativo(ValidacaoFolha validacao,CalculoFolha calculo,
+                                                     ResultadoFolhaFuncionario resultado,EmissaoFolha emissao) {
+        return new DemonstrativoFolha(validacao,emissao,calculo.id(),calculo.versao(),resultado);
+    }
+
+    private static ConsolidadoFolha consolidadoIdempotente(Connection c,Operacao op,PacoteValidado pacote,
+                                                             long autor,String origem) throws SQLException {
+        validarOperacao(op,"EMISSAO_CONSOLIDADO",pacote.validacao.competencia(),null,autor,origem);
+        EmissaoFolha emissao=emissaoPorId(c,op.entidadeId);
+        if(emissao==null || emissao.tipo()!=EmissaoFolha.Tipo.CONSOLIDADO || emissao.validacaoId()!=pacote.validacao.id()) return conflitoOperacao();
+        return consolidado(pacote,emissao);
+    }
+
+    private static DemonstrativoFolha demonstrativoIdempotente(Connection c,Operacao op,PacoteValidado pacote,
+                                                                 long funcionarioId,long autor,String origem) throws SQLException {
+        validarOperacao(op,"EMISSAO_DEMONSTRATIVO",pacote.validacao.competencia(),funcionarioId,autor,origem);
+        EmissaoFolha emissao=emissaoPorId(c,op.entidadeId);
+        if(emissao==null || emissao.tipo()!=EmissaoFolha.Tipo.DEMONSTRATIVO || emissao.validacaoId()!=pacote.validacao.id()
+                || !Long.valueOf(funcionarioId).equals(emissao.funcionarioId())) return conflitoOperacao();
+        ResultadoFolhaFuncionario resultado=pacote.calculo.resultados().stream()
+                .filter(r->r.funcionarioId()==funcionarioId && r.elegivel()).findFirst()
+                .orElseThrow(()->new IllegalStateException("Demonstrativo validado não encontrado."));
+        return demonstrativo(pacote.validacao,pacote.calculo,resultado,emissao);
+    }
+
+    private static void validarOperacao(Operacao op,String acao,CompetenciaFolha competencia,Long funcionarioId,
+                                        long autor,String origem) {
+        if(!acao.equals(op.acao) || !competencia.valor().atDay(1).equals(op.competencia)
+                || !Objects.equals(funcionarioId,op.funcionarioId) || op.autorId!=autor || !op.origem.equals(origem))
+            conflitoOperacao();
+    }
+
+    private ValidacaoFolha recuperarValidacao(CompetenciaFolha competencia,long autor,String origem,String operacao,ChaveUnicaException original) {
+        for(int tentativa=0;tentativa<5;tentativa++) try(var c=banco.abrir()) {
+            Operacao op=operacao(c,operacao); if(op!=null) return validacaoIdempotente(c,op,competencia,autor,origem);
+            aguardarRecuperacao(tentativa);
+        } catch(SQLException e) { throw falha(e); }
+        throw original;
+    }
+    private ConsolidadoFolha recuperarConsolidado(CompetenciaFolha competencia,long autor,String origem,String operacao,ChaveUnicaException original) {
+        for(int tentativa=0;tentativa<5;tentativa++) try(var c=banco.abrir()) {
+            Operacao op=operacao(c,operacao); if(op!=null) { var pacote=carregarPacoteValidado(c,competencia,false,true); return consolidadoIdempotente(c,op,pacote,autor,origem); }
+            aguardarRecuperacao(tentativa);
+        } catch(SQLException e) { throw falha(e); }
+        throw original;
+    }
+    private DemonstrativoFolha recuperarDemonstrativo(CompetenciaFolha competencia,long funcionarioId,long autor,String origem,String operacao,ChaveUnicaException original) {
+        for(int tentativa=0;tentativa<5;tentativa++) try(var c=banco.abrir()) {
+            Operacao op=operacao(c,operacao); if(op!=null) { var pacote=carregarPacoteValidado(c,competencia,false,true); return demonstrativoIdempotente(c,op,pacote,funcionarioId,autor,origem); }
+            aguardarRecuperacao(tentativa);
+        } catch(SQLException e) { throw falha(e); }
+        throw original;
     }
 
     private ParametroRemuneratorio recuperarParametro(ParametroRemuneratorio p, ChaveUnicaException original) {
@@ -314,6 +552,7 @@ public final class RepositorioFolhaMysql implements RepositorioFolha {
         catch(SQLException e) { throw falha(e); }
     }
     @FunctionalInterface private interface Trabalho<T> { T executar(Connection c) throws SQLException; }
+    private record PacoteValidado(ValidacaoFolha validacao,CalculoFolha calculo) {}
     private record Operacao(String acao,LocalDate competencia,Long funcionarioId,long autorId,String origem,Instant instanteUtc,long entidadeId) {}
     private static final class ChaveUnicaException extends IllegalStateException {
         private ChaveUnicaException(SQLException causa) { super("Violação de chave única ao registrar operação de folha.",causa); }
