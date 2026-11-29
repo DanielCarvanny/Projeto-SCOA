@@ -39,6 +39,13 @@ class AdministrativoMysqlIT {
             q.executeUpdate("DELETE FROM operacao_distribuicao");
             q.executeUpdate("DELETE FROM distribuicao_recurso");
             q.executeUpdate("DELETE FROM limite_recurso");
+            q.executeUpdate("DELETE FROM operacao_folha");
+            q.executeUpdate("DELETE FROM resultado_folha_rubrica");
+            q.executeUpdate("DELETE FROM resultado_folha_funcionario");
+            q.executeUpdate("DELETE FROM calculo_folha");
+            q.executeUpdate("DELETE FROM parametro_remuneratorio");
+            q.executeUpdate("DELETE FROM rubrica_remuneratoria");
+            q.executeUpdate("DELETE FROM competencia_folha");
             q.executeUpdate("DELETE FROM funcionario");
             q.executeUpdate("DELETE FROM centro_custo");
             q.executeUpdate("DELETE FROM recurso");

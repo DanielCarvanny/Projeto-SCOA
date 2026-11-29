@@ -37,6 +37,11 @@ public final class RepositorioIdentidadeMysql implements RepositorioIdentidade {
     }
     public Optional<PessoaParaCadastro> pessoaPorCpf(String cpf){return transacao(c->pessoa(c,"cpf",cpf,false));}
     public Optional<PessoaParaCadastro> pessoaPorId(long id){return transacao(c->pessoa(c,"id",id,false));}
+    public boolean cadastroPessoalCompleto(long pessoaId){return transacao(c->{
+        try(var q=c.prepareStatement("SELECT (cpf IS NOT NULL AND TRIM(cpf) <> '' AND nome IS NOT NULL AND TRIM(nome) <> '' AND email IS NOT NULL AND TRIM(email) <> '') FROM pessoa WHERE id=?")){
+            q.setLong(1,pessoaId);try(var r=q.executeQuery()){return r.next()&&r.getBoolean(1);}
+        }
+    });}
     public PessoaParaCadastro criarPessoa(String cpf,String nome,String email,String telefone,long autor){
         return transacao(c->criarPessoa(c,cpf,nome,email,telefone,autor));
     }

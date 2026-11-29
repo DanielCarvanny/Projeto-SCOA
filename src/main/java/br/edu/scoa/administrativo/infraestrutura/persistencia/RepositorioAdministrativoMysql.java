@@ -115,20 +115,20 @@ public final class RepositorioAdministrativoMysql implements RepositorioAdminist
 
     @Override
     public Funcionario salvar(Funcionario funcionario) {
-        String sql = "INSERT INTO funcionario (pessoa_id,centro_custo_id,ativo) VALUES (?,?,?)";
+        String sql = "INSERT INTO funcionario (pessoa_id,centro_custo_id,ativo,tipo_vinculo) VALUES (?,?,?,?)";
         try (var c = banco.abrir(); var q = c.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
-            q.setLong(1, funcionario.pessoaId()); q.setLong(2, funcionario.centroCustoId()); q.setBoolean(3, funcionario.estaAtivo());
+            q.setLong(1, funcionario.pessoaId()); q.setLong(2, funcionario.centroCustoId()); q.setBoolean(3, funcionario.estaAtivo()); q.setString(4, funcionario.tipoVinculo().name());
             q.executeUpdate();
             try (var keys = q.getGeneratedKeys()) {
                 if (!keys.next()) throw new SQLException("Banco não retornou o ID do funcionário.");
-                return new Funcionario(keys.getLong(1), funcionario.pessoaId(), funcionario.centroCustoId(), funcionario.estaAtivo());
+                return new Funcionario(keys.getLong(1), funcionario.pessoaId(), funcionario.centroCustoId(), funcionario.estaAtivo(), funcionario.tipoVinculo());
             }
         } catch (SQLException e) { throw falha(e); }
     }
 
     @Override
     public Optional<Funcionario> consultarFuncionario(long id) {
-        try (var c = banco.abrir(); var q = c.prepareStatement("SELECT id,pessoa_id,centro_custo_id,ativo FROM funcionario WHERE id=?")) {
+        try (var c = banco.abrir(); var q = c.prepareStatement("SELECT id,pessoa_id,centro_custo_id,ativo,tipo_vinculo FROM funcionario WHERE id=?")) {
             q.setLong(1, id);
             try (var r = q.executeQuery()) { return r.next() ? Optional.of(funcionario(r)) : Optional.empty(); }
         } catch (SQLException e) { throw falha(e); }
@@ -142,7 +142,7 @@ public final class RepositorioAdministrativoMysql implements RepositorioAdminist
 
     @Override
     public Optional<Funcionario> consultarFuncionarioPorPessoa(long pessoaId) {
-        try (var c = banco.abrir(); var q = c.prepareStatement("SELECT id,pessoa_id,centro_custo_id,ativo FROM funcionario WHERE pessoa_id=?")) {
+        try (var c = banco.abrir(); var q = c.prepareStatement("SELECT id,pessoa_id,centro_custo_id,ativo,tipo_vinculo FROM funcionario WHERE pessoa_id=?")) {
             q.setLong(1, pessoaId);
             try (var r = q.executeQuery()) { return r.next() ? Optional.of(funcionario(r)) : Optional.empty(); }
         } catch (SQLException e) { throw falha(e); }
@@ -150,7 +150,7 @@ public final class RepositorioAdministrativoMysql implements RepositorioAdminist
 
     @Override
     public List<Funcionario> listarFuncionarios() {
-        try (var c = banco.abrir(); var q = c.prepareStatement("SELECT id,pessoa_id,centro_custo_id,ativo FROM funcionario ORDER BY pessoa_id,id");
+        try (var c = banco.abrir(); var q = c.prepareStatement("SELECT id,pessoa_id,centro_custo_id,ativo,tipo_vinculo FROM funcionario ORDER BY pessoa_id,id");
              var r = q.executeQuery()) {
             var itens = new ArrayList<Funcionario>();
             while (r.next()) itens.add(funcionario(r));
@@ -224,7 +224,8 @@ public final class RepositorioAdministrativoMysql implements RepositorioAdminist
     }
 
     private static Funcionario funcionario(ResultSet r) throws SQLException {
-        return new Funcionario(r.getLong("id"), r.getLong("pessoa_id"), r.getLong("centro_custo_id"), r.getBoolean("ativo"));
+        return new Funcionario(r.getLong("id"), r.getLong("pessoa_id"), r.getLong("centro_custo_id"), r.getBoolean("ativo"),
+                br.edu.scoa.administrativo.dominio.TipoVinculoFuncionario.valueOf(r.getString("tipo_vinculo")));
     }
 
     private static Recurso recurso(ResultSet r) throws SQLException {

@@ -7,6 +7,10 @@ import br.edu.scoa.academico.apresentacao.alunos.*;
 import br.edu.scoa.academico.apresentacao.professores.*;
 import br.edu.scoa.academico.infraestrutura.identidade.*;
 import br.edu.scoa.academico.infraestrutura.persistencia.*;
+import br.edu.scoa.academico.apresentacao.AdaptadorIdentidadeParaAdministrativo;
+import br.edu.scoa.administrativo.aplicacao.GestaoFolha;
+import br.edu.scoa.administrativo.infraestrutura.persistencia.RepositorioAdministrativoMysql;
+import br.edu.scoa.administrativo.infraestrutura.persistencia.RepositorioFolhaMysql;
 import br.edu.scoa.administrativo.infraestrutura.persistencia.MigracoesAdministrativo;
 import br.edu.scoa.almoxarifado.infraestrutura.persistencia.MigracoesAlmoxarifado;
 import java.time.Clock;
@@ -38,6 +42,10 @@ public final class AplicacaoAcademica {
             }
             if(argumentos.length!=0)throw new IllegalArgumentException("Use --migrar, --inicializar ou nenhum argumento para abrir.");
             var identidade=new ServicoIdentidade(repo,senhas,Clock.systemUTC());
+            var identidadeAdministrativa=new AdaptadorIdentidadeParaAdministrativo(identidade);
+            // ADM-03A fica composto e pronto para uso, sem acrescentar fluxo/tela de emissão da folha.
+            GestaoFolha gestaoFolha=new GestaoFolha(identidadeAdministrativa,identidadeAdministrativa,
+                    new RepositorioFolhaMysql(banco),new RepositorioAdministrativoMysql(banco),Clock.systemUTC());
             var alunos=new RepositorioAlunosMysql(banco);var professores=new RepositorioProfessoresMysql(banco);
             SwingUtilities.invokeLater(()->{
                 var dialogos=new DialogosJOptionPane();

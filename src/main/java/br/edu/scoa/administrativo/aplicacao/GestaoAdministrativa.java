@@ -56,10 +56,15 @@ public final class GestaoAdministrativa {
     }
 
     public Funcionario cadastrarFuncionario(Object sessao, long pessoaId, long centroCustoId) {
+        return cadastrarFuncionario(sessao, pessoaId, centroCustoId, TipoVinculoFuncionario.EFETIVO);
+    }
+
+    public Funcionario cadastrarFuncionario(Object sessao, long pessoaId, long centroCustoId,
+                                             TipoVinculoFuncionario tipoVinculo) {
         exigirCoordenador(sessao);
         if (!identidade.pessoaExiste(sessao, pessoaId)) throw new IllegalArgumentException("Pessoa institucional não encontrada.");
         if (repositorio.consultarCentroCusto(centroCustoId).isEmpty()) throw new IllegalArgumentException("Centro de custo não encontrado.");
-        return repositorio.salvar(Funcionario.novo(pessoaId, centroCustoId));
+        return repositorio.salvar(Funcionario.novo(pessoaId, centroCustoId, tipoVinculo));
     }
 
     public List<Funcionario> listarFuncionarios(Object sessao) {
