@@ -7,4 +7,5 @@ public interface RepositorioExemplares {
     Optional<Exemplar> consultar(long exemplarId);
     Optional<Exemplar> consultarPorTombo(String numeroTombo);
     List<Exemplar> listar();
+    Exemplar atualizar(Exemplar exemplar);
 }

@@ -31,4 +31,9 @@ public final class RepositorioExemplaresMemoria implements RepositorioExemplares
     public List<Exemplar> listar() {
         return new ArrayList<>(porId.values());
     }
+    public Exemplar atualizar(Exemplar exemplar) {
+        porId.put(exemplar.id(), exemplar);
+        porTombo.put(exemplar.numeroTombo(), exemplar);
+        return exemplar;
+}
 }
