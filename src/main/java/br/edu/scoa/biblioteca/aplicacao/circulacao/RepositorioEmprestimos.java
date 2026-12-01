@@ -7,4 +7,5 @@ public interface RepositorioEmprestimos {
     Emprestimo registrar(long exemplarId, long pessoaId, LocalDate dataEmprestimo, LocalDate dataDevolucao);
     Optional<Emprestimo> consultar(long emprestimoId);
     List<Emprestimo> listar();
+    Emprestimo atualizar(Emprestimo emprestimo);
 }

@@ -10,6 +10,7 @@ import br.edu.scoa.biblioteca.aplicacao.circulacao.RealizarEmprestimo;
 import br.edu.scoa.biblioteca.aplicacao.circulacao.RepositorioEmprestimos;
 import br.edu.scoa.biblioteca.apresentacao.circulacao.ControladorEmprestimos;
 import br.edu.scoa.biblioteca.apresentacao.circulacao.PainelEmprestimos;
+import br.edu.scoa.biblioteca.aplicacao.circulacao.RegistrarDevolucao;
 import br.edu.scoa.biblioteca.infraestrutura.memoria.RepositorioEmprestimosMemoria;
 import br.edu.scoa.biblioteca.infraestrutura.memoria.RepositorioExemplaresMemoria;
 import br.edu.scoa.biblioteca.infraestrutura.memoria.RepositorioObrasMemoria;
@@ -27,7 +28,9 @@ public final class AplicacaoBiblioteca {
         ControladorExemplares controladorExemplares = new ControladorExemplares(
                 new CadastrarExemplar(exemplares, obras), new ConsultarExemplar(exemplares));
         ControladorEmprestimos controladorEmprestimos = new ControladorEmprestimos(
-                new RealizarEmprestimo(emprestimos, exemplares, relogio), new ConsultarEmprestimo(emprestimos));
+                new RealizarEmprestimo(emprestimos, exemplares, relogio), 
+                new RegistrarDevolucao(emprestimos, exemplares, relogio),
+                new ConsultarEmprestimo(emprestimos));
         SwingUtilities.invokeLater(() -> {
             DialogosObra dialogos = new DialogosJOptionPane();
             JTabbedPane abas = new JTabbedPane();
