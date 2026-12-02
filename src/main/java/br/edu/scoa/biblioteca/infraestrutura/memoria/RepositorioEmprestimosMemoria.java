@@ -23,4 +23,8 @@ public final class RepositorioEmprestimosMemoria implements RepositorioEmprestim
     public List<Emprestimo> listar() {
         return new ArrayList<>(porId.values());
     }
+    public Emprestimo atualizar(Emprestimo emprestimo) {
+        porId.put(emprestimo.id(), emprestimo);
+        return emprestimo;
+    }
 }
