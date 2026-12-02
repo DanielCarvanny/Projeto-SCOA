@@ -5,6 +5,10 @@ import br.edu.scoa.biblioteca.aplicacao.acervo.ConsultarExemplar;
 import br.edu.scoa.biblioteca.aplicacao.acervo.ConsultarObra;
 import br.edu.scoa.biblioteca.aplicacao.acervo.RepositorioExemplares;
 import br.edu.scoa.biblioteca.aplicacao.acervo.RepositorioObras;
+import br.edu.scoa.biblioteca.aplicacao.acervo.CadastrarAutor;
+import br.edu.scoa.biblioteca.aplicacao.acervo.ConsultarAutor;
+import br.edu.scoa.biblioteca.aplicacao.acervo.RepositorioAutores;
+import br.edu.scoa.biblioteca.infraestrutura.memoria.RepositorioAutoresMemoria;
 import br.edu.scoa.biblioteca.aplicacao.circulacao.ConsultarEmprestimo;
 import br.edu.scoa.biblioteca.aplicacao.circulacao.RealizarEmprestimo;
 import br.edu.scoa.biblioteca.aplicacao.circulacao.RepositorioEmprestimos;
@@ -22,6 +26,7 @@ public final class AplicacaoBiblioteca {
         RepositorioObras obras = new RepositorioObrasMemoria();
         RepositorioExemplares exemplares = new RepositorioExemplaresMemoria();
         RepositorioEmprestimos emprestimos = new RepositorioEmprestimosMemoria();
+        RepositorioAutores autores = new RepositorioAutoresMemoria();
         Clock relogio = Clock.systemDefaultZone();
         ControladorObras controladorObras = new ControladorObras(
                 new CadastrarObra(obras), new ConsultarObra(obras));
@@ -31,12 +36,15 @@ public final class AplicacaoBiblioteca {
                 new RealizarEmprestimo(emprestimos, exemplares, relogio), 
                 new RegistrarDevolucao(emprestimos, exemplares, relogio),
                 new ConsultarEmprestimo(emprestimos));
+        ControladorAutores controladorAutores = new ControladorAutores(
+                new CadastrarAutor(autores), new ConsultarAutor(autores));
         SwingUtilities.invokeLater(() -> {
             DialogosObra dialogos = new DialogosJOptionPane();
             JTabbedPane abas = new JTabbedPane();
             abas.addTab("Obras", new PainelObras(controladorObras, dialogos));
             abas.addTab("Exemplares", new PainelExemplares(controladorExemplares, dialogos));
             abas.addTab("Emprestimos", new PainelEmprestimos(controladorEmprestimos, dialogos));
+            abas.addTab("Autores", new PainelAutores(controladorAutores, dialogos));
             JFrame janela = new JFrame("SCOA - Biblioteca");
             janela.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
             janela.setContentPane(abas);
