@@ -24,6 +24,7 @@ import br.edu.scoa.biblioteca.aplicacao.circulacao.RepositorioReservas;
 import br.edu.scoa.biblioteca.apresentacao.circulacao.ControladorReservas;
 import br.edu.scoa.biblioteca.apresentacao.circulacao.PainelReservas;
 import br.edu.scoa.biblioteca.infraestrutura.memoria.RepositorioReservasMemoria;
+import br.edu.scoa.biblioteca.aplicacao.acervo.VincularAutorObra;
 import java.time.Clock;
 import javax.swing.*;
 public final class AplicacaoBiblioteca {
@@ -44,7 +45,9 @@ public final class AplicacaoBiblioteca {
                 new RegistrarDevolucao(emprestimos, exemplares, relogio),
                 new ConsultarEmprestimo(emprestimos));
         ControladorAutores controladorAutores = new ControladorAutores(
-                new CadastrarAutor(autores), new ConsultarAutor(autores));
+                new CadastrarAutor(autores),
+                new VincularAutorObra(autores, obras),
+                new ConsultarAutor(autores));
         ControladorReservas controladorReservas = new ControladorReservas(
                 new RegistrarReserva(reservas, obras, relogio), new ConsultarReserva(reservas));       
         SwingUtilities.invokeLater(() -> {
