@@ -14,4 +14,8 @@ public final class ConsultarAutor {
     public List<Autor> listar() {
         return repositorio.listar();
     }
+   public List<Autor> listarPorObra(long obraId) {
+        if (obraId <= 0) throw new CadastroAutorException(ErroCadastroAutor.ENTRADA_INVALIDA);
+        return repositorio.listarPorObra(obraId);
+    }
 }

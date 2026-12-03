@@ -6,4 +6,6 @@ public interface RepositorioAutores {
     Autor cadastrar(String nome);
     Optional<Autor> consultar(long autorId);
     List<Autor> listar();
+    void vincular(long autorId, long obraId);
+    List<Autor> listarPorObra(long obraId);
 }

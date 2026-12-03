@@ -14,6 +14,10 @@ public final class PainelAutores extends JPanel {
     private final DefaultTableModel tabela = new DefaultTableModel(new Object[]{"Id", "Nome"}, 0);
     private final ControladorAutores controlador;
     private final DialogosObra dialogos;
+    private final JTextField autorIdVinculo = new JTextField(6);
+    private final JTextField obraIdVinculo = new JTextField(6);
+    private final JButton vincular = new JButton("Vincular");
+    private final JButton verAutoresObra = new JButton("Ver autores da obra");
     public PainelAutores(ControladorAutores controlador, DialogosObra dialogos) {
         this.controlador = controlador;
         this.dialogos = dialogos;
@@ -24,8 +28,12 @@ public final class PainelAutores extends JPanel {
         add(tituloTela, BorderLayout.NORTH);
         JPanel campos = new JPanel(new GridLayout(0, 2, 12, 12));
         campo(campos, "Nome", nome, "nome");
+        campo(campos, "Id do autor (vinculo)", autorIdVinculo, "autorIdVinculo");
+        campo(campos, "Id da obra (vinculo)", obraIdVinculo, "obraIdVinculo");
         cadastrar.setName("cadastrar"); atualizarLista.setName("atualizarLista");
+        vincular.setName("vincular"); verAutoresObra.setName("verAutoresObra");
         campos.add(cadastrar); campos.add(atualizarLista);
+        campos.add(vincular); campos.add(verAutoresObra);
         JPanel centro = new JPanel(new BorderLayout(8, 8));
         centro.add(campos, BorderLayout.NORTH);
         JTable grade = new JTable(tabela); grade.setName("autores");
@@ -35,11 +43,38 @@ public final class PainelAutores extends JPanel {
         add(estado, BorderLayout.SOUTH);
         cadastrar.addActionListener(evento -> cadastrar());
         atualizarLista.addActionListener(evento -> listar());
+        vincular.addActionListener(evento -> vincular());
+        verAutoresObra.addActionListener(evento -> verAutoresObra());
         listar();
     }
     private void cadastrar() {
         String valor = nome.getText();
         executar(() -> controlador.cadastrar(valor), "Autor cadastrado.");
+    }
+        private void vincular() {
+        try {
+            controlador.vincular(autorIdVinculo.getText(), obraIdVinculo.getText());
+            autorIdVinculo.setText(""); obraIdVinculo.setText("");
+            estado.setText("Autor vinculado a obra.");
+            dialogos.informar(this, "Autor vinculado a obra.");
+            listar();
+        } catch (RuntimeException falha) {
+            estado.setText("Operacao nao concluida.");
+            dialogos.erro(this, ControladorAutores.mensagemErro(falha));
+        }
+    }
+    private void verAutoresObra() {
+        try {
+            List<Autor> autores = controlador.listarPorObra(obraIdVinculo.getText());
+            tabela.setRowCount(0);
+            for (Autor autor : autores) {
+                tabela.addRow(new Object[]{autor.id(), autor.nome()});
+            }
+            estado.setText("Autores da obra listados.");
+        } catch (RuntimeException falha) {
+            estado.setText("Operacao nao concluida.");
+            dialogos.erro(this, ControladorAutores.mensagemErro(falha));
+        }
     }
     private void campo(JPanel painel, String texto, JComponent componente, String nomeComp) {
         JLabel rotulo = new JLabel(texto);
