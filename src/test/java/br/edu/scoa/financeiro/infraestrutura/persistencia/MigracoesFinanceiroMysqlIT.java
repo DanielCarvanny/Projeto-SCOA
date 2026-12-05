@@ -1,9 +1,14 @@
 package br.edu.scoa.financeiro.infraestrutura.persistencia;
 
 import com.mysql.cj.jdbc.MysqlDataSource;
+import br.edu.scoa.financeiro.dominio.ContratoFinanceiro;
+import br.edu.scoa.financeiro.dominio.FalhaFinanceiro;
+import br.edu.scoa.financeiro.dominio.ModalidadeCobranca;
+import java.math.BigDecimal;
 import java.sql.SQLException;
-import org.junit.jupiter.api.BeforeEach;
+import java.time.LocalDate;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -31,6 +36,8 @@ class MigracoesFinanceiroMysqlIT {
     @BeforeEach
     void limparDados() throws Exception {
         try (var conexao = fonte.getConnection(); var comando = conexao.createStatement()) {
+            comando.execute("DROP TRIGGER IF EXISTS teste_falha_financeiro_auditoria");
+            comando.executeUpdate("DELETE FROM financeiro_auditoria");
             comando.executeUpdate("DELETE FROM cobranca");
             comando.executeUpdate("DELETE FROM modalidade_cobranca");
             comando.executeUpdate("DELETE FROM contrato_financeiro");
@@ -76,6 +83,49 @@ class MigracoesFinanceiroMysqlIT {
         assertEquals(42, cobrancas.getFirst().pessoaId());
         assertEquals((long) multaPessoaUm, cobrancas.getFirst().multaId());
         assertEquals(0, new RepositorioCobrancasMysql(fonte).listarPorPessoa(44).size());
+    }
+
+    @Test
+    void salvaContratoModalidadeEVigenciaComAuditoria() throws Exception {
+        var modalidade = ModalidadeCobranca.cargaHoraria(new BigDecimal("12.50"));
+        var contrato = new ContratoFinanceiro(0, 42, 104L,
+                LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31), true, modalidade);
+
+        var salvo = new RepositorioContratosFinanceirosMysql(fonte).salvar(7, contrato);
+
+        assertTrue(salvo.id() > 0);
+        assertEquals(42, salvo.pessoaId());
+        assertEquals(104L, salvo.alunoId());
+        assertEquals(LocalDate.of(2026, 12, 31), salvo.fim());
+        assertEquals(modalidade.valor(), salvo.modalidade().valor());
+        try (var conexao = fonte.getConnection(); var comando = conexao.prepareStatement(
+                "SELECT COUNT(*) FROM financeiro_auditoria WHERE usuario_id = 7 AND operacao = 'CADASTRO' AND entidade_id = ?")) {
+            comando.setLong(1, salvo.id());
+            try (var resultado = comando.executeQuery()) {
+                resultado.next();
+                assertEquals(1, resultado.getInt(1));
+            }
+        }
+    }
+
+    @Test
+    void reverteContratoQuandoAuditoriaFalha() throws Exception {
+        try (var conexao = fonte.getConnection(); var comando = conexao.createStatement()) {
+            comando.execute("CREATE TRIGGER teste_falha_financeiro_auditoria BEFORE INSERT ON financeiro_auditoria FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Falha de teste'");
+        }
+        var contrato = new ContratoFinanceiro(0, 42, 104L,
+                LocalDate.of(2026, 1, 1), null, true,
+                ModalidadeCobranca.fixa(new BigDecimal("100.00"), null));
+
+        var falha = assertThrows(FalhaFinanceiro.class,
+                () -> new RepositorioContratosFinanceirosMysql(fonte).salvar(7, contrato));
+
+        assertEquals(FalhaFinanceiro.Codigo.INDISPONIVEL, falha.codigo());
+        try (var conexao = fonte.getConnection(); var comando = conexao.createStatement();
+             var resultado = comando.executeQuery("SELECT COUNT(*) FROM contrato_financeiro WHERE pessoa_id = 42")) {
+            resultado.next();
+            assertEquals(0, resultado.getInt(1));
+        }
     }
 
     private void inserirMulta(long pessoaId, int multaId) throws Exception {
