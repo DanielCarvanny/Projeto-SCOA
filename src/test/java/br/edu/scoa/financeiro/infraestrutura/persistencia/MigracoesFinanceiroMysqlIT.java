@@ -1,12 +1,16 @@
 package br.edu.scoa.financeiro.infraestrutura.persistencia;
 
 import com.mysql.cj.jdbc.MysqlDataSource;
+import br.edu.scoa.financeiro.aplicacao.cobrancas.AcessoFinanceiro;
+import br.edu.scoa.financeiro.aplicacao.cobrancas.ConsultarCobrancas;
+import br.edu.scoa.financeiro.aplicacao.cobrancas.RepositorioCobrancas;
 import br.edu.scoa.financeiro.dominio.ContratoFinanceiro;
 import br.edu.scoa.financeiro.dominio.FalhaFinanceiro;
 import br.edu.scoa.financeiro.dominio.ModalidadeCobranca;
 import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -83,6 +87,29 @@ class MigracoesFinanceiroMysqlIT {
         assertEquals(42, cobrancas.getFirst().pessoaId());
         assertEquals((long) multaPessoaUm, cobrancas.getFirst().multaId());
         assertEquals(0, new RepositorioCobrancasMysql(fonte).listarPorPessoa(44).size());
+    }
+
+    @Test
+    void consultaAutorizadaCombinaPermissaoERepositorioMysql() throws Exception {
+        int multaId = (int) (900_000_000L + Math.floorMod(System.nanoTime(), 900_000_000L));
+        inserirMulta(42, multaId);
+        var repositorioMysql = new RepositorioCobrancasMysql(fonte);
+        var consultas = new AtomicInteger();
+        RepositorioCobrancas repositorio = pessoaId -> {
+            consultas.incrementAndGet();
+            return repositorioMysql.listarPorPessoa(pessoaId);
+        };
+        AcessoFinanceiro acesso = (usuarioId, pessoaId) -> usuarioId == 7 && pessoaId == 42;
+        var consultar = new ConsultarCobrancas(repositorio, acesso);
+
+        var cobrancas = consultar.executar(7, 42);
+
+        assertEquals(1, cobrancas.size());
+        assertEquals(42, cobrancas.getFirst().pessoaId());
+        assertNull(cobrancas.getFirst().contratoId());
+        var falha = assertThrows(FalhaFinanceiro.class, () -> consultar.executar(7, 43));
+        assertEquals(FalhaFinanceiro.Codigo.NAO_AUTORIZADO, falha.codigo());
+        assertEquals(1, consultas.get());
     }
 
     @Test
