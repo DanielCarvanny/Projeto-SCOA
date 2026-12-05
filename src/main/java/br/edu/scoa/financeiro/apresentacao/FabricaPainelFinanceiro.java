@@ -1,0 +1,38 @@
+package br.edu.scoa.financeiro.apresentacao;
+
+import br.edu.scoa.financeiro.aplicacao.cobrancas.AcessoFinanceiro;
+import br.edu.scoa.financeiro.aplicacao.cobrancas.ConsultarCobrancas;
+import br.edu.scoa.financeiro.aplicacao.contratos.AcessoContratosFinanceiros;
+import br.edu.scoa.financeiro.aplicacao.contratos.RegistrarContratoFinanceiro;
+import br.edu.scoa.financeiro.apresentacao.cobrancas.PainelCobrancas;
+import br.edu.scoa.financeiro.apresentacao.contratos.ControladorContratosFinanceiros;
+import br.edu.scoa.financeiro.apresentacao.contratos.PainelContratoFinanceiro;
+import br.edu.scoa.financeiro.infraestrutura.persistencia.RepositorioCobrancasMysql;
+import br.edu.scoa.financeiro.infraestrutura.persistencia.RepositorioContratosFinanceirosMysql;
+import javax.sql.DataSource;
+
+public final class FabricaPainelFinanceiro {
+    private final DataSource fonte;
+    private final AcessoFinanceiro acessoCobrancas;
+    private final AcessoContratosFinanceiros acessoContratos;
+
+    public FabricaPainelFinanceiro(DataSource fonte, AcessoFinanceiro acessoCobrancas,
+            AcessoContratosFinanceiros acessoContratos) {
+        this.fonte = java.util.Objects.requireNonNull(fonte);
+        this.acessoCobrancas = java.util.Objects.requireNonNull(acessoCobrancas);
+        this.acessoContratos = java.util.Objects.requireNonNull(acessoContratos);
+    }
+
+    public PainelCobrancas criarConsultaCobrancas(long usuarioId, long pessoaId) {
+        var repositorio = new RepositorioCobrancasMysql(fonte);
+        var consultar = new ConsultarCobrancas(repositorio, acessoCobrancas);
+        return new PainelCobrancas(consultar, usuarioId, pessoaId);
+    }
+
+    public PainelContratoFinanceiro criarCadastroContrato(long usuarioId) {
+        var repositorio = new RepositorioContratosFinanceirosMysql(fonte);
+        var registrar = new RegistrarContratoFinanceiro(acessoContratos, repositorio);
+        var controlador = new ControladorContratosFinanceiros(registrar, usuarioId);
+        return new PainelContratoFinanceiro(controlador);
+    }
+}
