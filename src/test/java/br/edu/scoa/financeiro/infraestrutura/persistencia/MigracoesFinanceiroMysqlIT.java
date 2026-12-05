@@ -4,6 +4,8 @@ import com.mysql.cj.jdbc.MysqlDataSource;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.AcessoFinanceiro;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.ConsultarCobrancas;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.RepositorioCobrancas;
+import br.edu.scoa.financeiro.aplicacao.contratos.AcessoContratosFinanceiros;
+import br.edu.scoa.financeiro.aplicacao.contratos.RegistrarContratoFinanceiro;
 import br.edu.scoa.financeiro.dominio.ContratoFinanceiro;
 import br.edu.scoa.financeiro.dominio.FalhaFinanceiro;
 import br.edu.scoa.financeiro.dominio.ModalidadeCobranca;
@@ -113,12 +115,14 @@ class MigracoesFinanceiroMysqlIT {
     }
 
     @Test
-    void salvaContratoModalidadeEVigenciaComAuditoria() throws Exception {
+    void registraContratoAutorizadoComAuditoriaERecusaOutroEscopo() throws Exception {
         var modalidade = ModalidadeCobranca.cargaHoraria(new BigDecimal("12.50"));
         var contrato = new ContratoFinanceiro(0, 42, 104L,
                 LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31), true, modalidade);
+        AcessoContratosFinanceiros acesso = (usuarioId, pessoaId) -> usuarioId == 7 && pessoaId == 42;
+        var registrar = new RegistrarContratoFinanceiro(acesso, new RepositorioContratosFinanceirosMysql(fonte));
 
-        var salvo = new RepositorioContratosFinanceirosMysql(fonte).salvar(7, contrato);
+        var salvo = registrar.executar(7, contrato);
 
         assertTrue(salvo.id() > 0);
         assertEquals(42, salvo.pessoaId());
@@ -131,6 +135,17 @@ class MigracoesFinanceiroMysqlIT {
             try (var resultado = comando.executeQuery()) {
                 resultado.next();
                 assertEquals(1, resultado.getInt(1));
+            }
+        }
+        var contratoDeOutraPessoa = new ContratoFinanceiro(0, 43, 105L,
+                LocalDate.of(2026, 1, 1), null, true, modalidade);
+        var falha = assertThrows(FalhaFinanceiro.class, () -> registrar.executar(7, contratoDeOutraPessoa));
+        assertEquals(FalhaFinanceiro.Codigo.NAO_AUTORIZADO, falha.codigo());
+        try (var conexao = fonte.getConnection(); var comando = conexao.prepareStatement(
+                "SELECT COUNT(*) FROM contrato_financeiro WHERE pessoa_id = 43")) {
+            try (var resultado = comando.executeQuery()) {
+                resultado.next();
+                assertEquals(0, resultado.getInt(1));
             }
         }
     }
