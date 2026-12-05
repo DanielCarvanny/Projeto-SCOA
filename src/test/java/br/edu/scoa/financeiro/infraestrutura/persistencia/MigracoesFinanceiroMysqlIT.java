@@ -9,6 +9,9 @@ import br.edu.scoa.financeiro.aplicacao.contratos.RegistrarContratoFinanceiro;
 import br.edu.scoa.financeiro.dominio.ContratoFinanceiro;
 import br.edu.scoa.financeiro.dominio.FalhaFinanceiro;
 import br.edu.scoa.financeiro.dominio.ModalidadeCobranca;
+import br.edu.scoa.financeiro.dominio.Cobranca;
+import br.edu.scoa.financeiro.dominio.OrigemCobranca;
+import br.edu.scoa.financeiro.dominio.SituacaoCobranca;
 import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -170,12 +173,62 @@ class MigracoesFinanceiroMysqlIT {
         }
     }
 
+    @Test
+    void reexecutaMensalidadeComOsMesmosDadosSemDuplicar() throws Exception {
+        var contrato = salvarContrato();
+        var mensalidade = mensalidade(contrato.id(), new BigDecimal("100.00"));
+        var repositorio = new RepositorioCobrancasMysql(fonte);
+
+        var primeira = repositorio.salvar(7, mensalidade);
+        var repetida = repositorio.salvar(7, mensalidade);
+
+        assertEquals(primeira.id(), repetida.id());
+        assertEquals(1, contar("SELECT COUNT(*) FROM cobranca WHERE contrato_id = " + contrato.id()));
+        assertEquals(1, contar("SELECT COUNT(*) FROM financeiro_auditoria WHERE entidade = 'COBRANCA' AND entidade_id = " + primeira.id()));
+    }
+
+    @Test
+    void recusaReexecucaoComValorDiferenteSemAlterarCobrancaExistente() throws Exception {
+        var contrato = salvarContrato();
+        var repositorio = new RepositorioCobrancasMysql(fonte);
+        var primeira = repositorio.salvar(7, mensalidade(contrato.id(), new BigDecimal("100.00")));
+
+        var falha = assertThrows(FalhaFinanceiro.class,
+                () -> repositorio.salvar(7, mensalidade(contrato.id(), new BigDecimal("120.00"))));
+
+        assertEquals(FalhaFinanceiro.Codigo.CONFLITO, falha.codigo());
+        assertEquals(1, contar("SELECT COUNT(*) FROM cobranca WHERE contrato_id = " + contrato.id()));
+        assertEquals(1, contar("SELECT COUNT(*) FROM financeiro_auditoria WHERE entidade = 'COBRANCA' AND entidade_id = " + primeira.id()));
+        assertEquals(0, new BigDecimal("100.00").compareTo(
+                new RepositorioCobrancasMysql(fonte).listarPorPessoa(42).getFirst().valorBruto()));
+    }
+
     private void inserirMulta(long pessoaId, int multaId) throws Exception {
         String sql = "INSERT INTO cobranca(pessoa_id, multa_id, origem, competencia, data_vencimento, valor_bruto, valor_liquido, saldo, situacao) VALUES (?, ?, 'MULTA_BIBLIOTECA', '2026-12', '2026-12-20', 30.00, 30.00, 30.00, 'ABERTA')";
         try (var conexao = fonte.getConnection(); var comando = conexao.prepareStatement(sql)) {
             comando.setLong(1, pessoaId);
             comando.setInt(2, multaId);
             comando.executeUpdate();
+        }
+    }
+
+    private ContratoFinanceiro salvarContrato() {
+        var contrato = new ContratoFinanceiro(0, 42, 104L, LocalDate.of(2026, 1, 1), null, true,
+                ModalidadeCobranca.cargaHoraria(new BigDecimal("12.50")));
+        return new RepositorioContratosFinanceirosMysql(fonte).salvar(7, contrato);
+    }
+
+    private Cobranca mensalidade(long contratoId, BigDecimal valor) {
+        return new Cobranca(0, 42, contratoId, OrigemCobranca.MENSALIDADE, "2026-12",
+                LocalDate.of(2026, 12, 20), valor, valor, valor, SituacaoCobranca.ABERTA,
+                8, new BigDecimal("12.50"), null);
+    }
+
+    private int contar(String sql) throws Exception {
+        try (var conexao = fonte.getConnection(); var comando = conexao.createStatement();
+             var resultado = comando.executeQuery(sql)) {
+            resultado.next();
+            return resultado.getInt(1);
         }
     }
 }
