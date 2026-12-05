@@ -2,6 +2,7 @@ package br.edu.scoa.financeiro.infraestrutura.persistencia;
 
 import com.mysql.cj.jdbc.MysqlDataSource;
 import java.sql.SQLException;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -27,6 +28,15 @@ class MigracoesFinanceiroMysqlIT {
         MigracoesFinanceiro.executar(fonte);
     }
 
+    @BeforeEach
+    void limparDados() throws Exception {
+        try (var conexao = fonte.getConnection(); var comando = conexao.createStatement()) {
+            comando.executeUpdate("DELETE FROM cobranca");
+            comando.executeUpdate("DELETE FROM modalidade_cobranca");
+            comando.executeUpdate("DELETE FROM contrato_financeiro");
+        }
+    }
+
     @Test
     void instalaTabelasFinanceirasEReexecutaSemAlteracoes() throws Exception {
         assertEquals(0, MigracoesFinanceiro.configurar(fonte).migrate().migrationsExecuted);
@@ -50,6 +60,30 @@ class MigracoesFinanceiroMysqlIT {
             }
             var contratoId = id;
             assertThrows(SQLException.class, () -> consulta.executeUpdate("INSERT INTO modalidade_cobranca(contrato_id, tipo, valor) VALUES (" + contratoId + ", 'CARGA_HORARIA', 0)"));
+        }
+    }
+
+    @Test
+    void listaApenasCobrancasDaPessoaInformada() throws Exception {
+        int multaPessoaUm = (int) (900_000_000L + Math.floorMod(System.nanoTime(), 900_000_000L));
+        int multaPessoaDois = multaPessoaUm == 1_800_000_000 ? multaPessoaUm - 1 : multaPessoaUm + 1;
+        inserirMulta(42, multaPessoaUm);
+        inserirMulta(43, multaPessoaDois);
+
+        var cobrancas = new RepositorioCobrancasMysql(fonte).listarPorPessoa(42);
+
+        assertEquals(1, cobrancas.size());
+        assertEquals(42, cobrancas.getFirst().pessoaId());
+        assertEquals((long) multaPessoaUm, cobrancas.getFirst().multaId());
+        assertEquals(0, new RepositorioCobrancasMysql(fonte).listarPorPessoa(44).size());
+    }
+
+    private void inserirMulta(long pessoaId, int multaId) throws Exception {
+        String sql = "INSERT INTO cobranca(pessoa_id, multa_id, origem, competencia, data_vencimento, valor_bruto, valor_liquido, saldo, situacao) VALUES (?, ?, 'MULTA_BIBLIOTECA', '2026-12', '2026-12-20', 30.00, 30.00, 30.00, 'ABERTA')";
+        try (var conexao = fonte.getConnection(); var comando = conexao.prepareStatement(sql)) {
+            comando.setLong(1, pessoaId);
+            comando.setInt(2, multaId);
+            comando.executeUpdate();
         }
     }
 }
