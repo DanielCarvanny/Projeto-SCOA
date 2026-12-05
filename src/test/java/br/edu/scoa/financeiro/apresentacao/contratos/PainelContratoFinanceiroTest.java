@@ -5,6 +5,7 @@ import br.edu.scoa.financeiro.aplicacao.contratos.RegistrarContratoFinanceiro;
 import br.edu.scoa.financeiro.aplicacao.contratos.RepositorioContratosFinanceiros;
 import br.edu.scoa.financeiro.dominio.ContratoFinanceiro;
 import br.edu.scoa.financeiro.dominio.TipoModalidade;
+import java.util.Optional;
 import java.awt.Component;
 import java.awt.Container;
 import org.junit.jupiter.api.Test;
@@ -21,6 +22,11 @@ class PainelContratoFinanceiroTest {
             @Override
             public ContratoFinanceiro salvar(long usuarioId, ContratoFinanceiro contrato) {
                 return contrato;
+            }
+
+            @Override
+            public Optional<ContratoFinanceiro> consultar(long contratoId) {
+                return Optional.empty();
             }
         };
         var controlador = new ControladorContratosFinanceiros(new RegistrarContratoFinanceiro(acesso, repositorio), 7);

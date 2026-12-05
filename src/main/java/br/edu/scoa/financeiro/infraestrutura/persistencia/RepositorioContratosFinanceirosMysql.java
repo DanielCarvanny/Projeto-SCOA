@@ -3,8 +3,11 @@ package br.edu.scoa.financeiro.infraestrutura.persistencia;
 import br.edu.scoa.financeiro.aplicacao.contratos.RepositorioContratosFinanceiros;
 import br.edu.scoa.financeiro.dominio.ContratoFinanceiro;
 import br.edu.scoa.financeiro.dominio.FalhaFinanceiro;
+import br.edu.scoa.financeiro.dominio.ModalidadeCobranca;
+import br.edu.scoa.financeiro.dominio.TipoModalidade;
 import java.sql.SQLException;
 import java.sql.Types;
+import java.util.Optional;
 import javax.sql.DataSource;
 
 public final class RepositorioContratosFinanceirosMysql implements RepositorioContratosFinanceiros {
@@ -12,6 +15,39 @@ public final class RepositorioContratosFinanceirosMysql implements RepositorioCo
 
     public RepositorioContratosFinanceirosMysql(DataSource fonte) {
         this.fonte = java.util.Objects.requireNonNull(fonte);
+    }
+
+    @Override
+    public Optional<ContratoFinanceiro> consultar(long contratoId) {
+        if (contratoId <= 0) {
+            throw new FalhaFinanceiro(FalhaFinanceiro.Codigo.DADOS_INVALIDOS);
+        }
+        String sql = "SELECT c.id, c.pessoa_id, c.aluno_id, c.data_inicio, c.data_fim, c.ativo, m.tipo, m.valor, m.criterio FROM contrato_financeiro c JOIN modalidade_cobranca m ON m.contrato_id = c.id WHERE c.id = ?";
+        try (var conexao = fonte.getConnection(); var comando = conexao.prepareStatement(sql)) {
+            comando.setLong(1, contratoId);
+            try (var resultado = comando.executeQuery()) {
+                if (!resultado.next()) return Optional.empty();
+                long aluno = resultado.getLong("aluno_id");
+                Long alunoId = resultado.wasNull() ? null : aluno;
+                var tipo = TipoModalidade.valueOf(resultado.getString("tipo"));
+                var valor = resultado.getBigDecimal("valor");
+                var criterio = resultado.getString("criterio");
+                var modalidade = tipo == TipoModalidade.CARGA_HORARIA
+                        ? ModalidadeCobranca.cargaHoraria(valor)
+                        : ModalidadeCobranca.fixa(valor, criterio);
+                var contrato = new ContratoFinanceiro(resultado.getLong("id"), resultado.getLong("pessoa_id"), alunoId,
+                        resultado.getDate("data_inicio").toLocalDate(),
+                        resultado.getDate("data_fim") == null ? null : resultado.getDate("data_fim").toLocalDate(),
+                        resultado.getBoolean("ativo"), modalidade);
+                return Optional.of(contrato);
+            }
+        } catch (SQLException erro) {
+            throw new FalhaFinanceiro(FalhaFinanceiro.Codigo.INDISPONIVEL,
+                    "não foi possível consultar o contrato financeiro");
+        } catch (RuntimeException erro) {
+            throw new FalhaFinanceiro(FalhaFinanceiro.Codigo.INDISPONIVEL,
+                    "não foi possível consultar o contrato financeiro");
+        }
     }
 
     @Override

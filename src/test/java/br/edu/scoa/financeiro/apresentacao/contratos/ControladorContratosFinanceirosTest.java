@@ -6,6 +6,7 @@ import br.edu.scoa.financeiro.aplicacao.contratos.RepositorioContratosFinanceiro
 import br.edu.scoa.financeiro.dominio.ContratoFinanceiro;
 import br.edu.scoa.financeiro.dominio.FalhaFinanceiro;
 import br.edu.scoa.financeiro.dominio.TipoModalidade;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -65,6 +66,11 @@ class ControladorContratosFinanceirosTest {
             public ContratoFinanceiro salvar(long usuarioId, ContratoFinanceiro contrato) {
                 dados.contratoSalvo = contrato;
                 return contrato;
+            }
+
+            @Override
+            public Optional<ContratoFinanceiro> consultar(long contratoId) {
+                return Optional.empty();
             }
         };
         return new ControladorContratosFinanceiros(new RegistrarContratoFinanceiro(acesso, repositorio), 7);

@@ -5,6 +5,7 @@ import br.edu.scoa.financeiro.dominio.FalhaFinanceiro;
 import br.edu.scoa.financeiro.dominio.ModalidadeCobranca;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -77,6 +78,11 @@ class RegistrarContratoFinanceiroTest {
             this.usuarioId = usuarioId;
             contratoSalvo = contrato;
             return contrato;
+        }
+
+        @Override
+        public Optional<ContratoFinanceiro> consultar(long contratoId) {
+            return Optional.empty();
         }
     }
 }

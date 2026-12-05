@@ -154,6 +154,26 @@ class MigracoesFinanceiroMysqlIT {
     }
 
     @Test
+    void consultaContratoEDevolveModalidadePersistida() {
+        var salvo = salvarContrato();
+        var repositorio = new RepositorioContratosFinanceirosMysql(fonte);
+
+        var consultado = repositorio.consultar(salvo.id()).orElseThrow();
+
+        assertEquals(salvo.id(), consultado.id());
+        assertEquals(salvo.pessoaId(), consultado.pessoaId());
+        assertEquals(salvo.alunoId(), consultado.alunoId());
+        assertEquals(salvo.inicio(), consultado.inicio());
+        assertEquals(salvo.fim(), consultado.fim());
+        assertEquals(salvo.ativo(), consultado.ativo());
+        assertEquals(salvo.modalidade().tipo(), consultado.modalidade().tipo());
+        assertEquals(0, salvo.modalidade().valor().compareTo(consultado.modalidade().valor()));
+        assertTrue(repositorio.consultar(salvo.id() + 1).isEmpty());
+        var falha = assertThrows(FalhaFinanceiro.class, () -> repositorio.consultar(0));
+        assertEquals(FalhaFinanceiro.Codigo.DADOS_INVALIDOS, falha.codigo());
+    }
+
+    @Test
     void reverteContratoQuandoAuditoriaFalha() throws Exception {
         try (var conexao = fonte.getConnection(); var comando = conexao.createStatement()) {
             comando.execute("CREATE TRIGGER teste_falha_financeiro_auditoria BEFORE INSERT ON financeiro_auditoria FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Falha de teste'");
