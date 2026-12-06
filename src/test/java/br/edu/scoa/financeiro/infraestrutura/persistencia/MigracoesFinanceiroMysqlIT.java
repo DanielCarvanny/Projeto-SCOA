@@ -2,7 +2,9 @@ package br.edu.scoa.financeiro.infraestrutura.persistencia;
 
 import com.mysql.cj.jdbc.MysqlDataSource;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.AcessoFinanceiro;
+import br.edu.scoa.financeiro.aplicacao.cobrancas.AcessoRegistrarPagamento;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.ConsultarCobrancas;
+import br.edu.scoa.financeiro.aplicacao.cobrancas.RegistrarPagamento;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.RepositorioCobrancas;
 import br.edu.scoa.financeiro.aplicacao.contratos.AcessoContratosFinanceiros;
 import br.edu.scoa.financeiro.aplicacao.contratos.RegistrarContratoFinanceiro;
@@ -127,6 +129,29 @@ class MigracoesFinanceiroMysqlIT {
                 .listarPorPessoa(42).getFirst().saldo()));
         assertEquals(SituacaoCobranca.PARCIALMENTE_PAGA,
                 new RepositorioCobrancasMysql(fonte).listarPorPessoa(42).getFirst().situacao());
+    }
+
+    @Test
+    void fluxoAutorizadoRegistraPagamentoERecusaOutroEscopo() throws Exception {
+        var contrato = salvarContrato();
+        var cobranca = new RepositorioCobrancasMysql(fonte).salvar(7,
+                mensalidade(contrato.id(), new BigDecimal("100.00")));
+        var repositorio = new RepositorioPagamentosMysql(fonte);
+        AcessoRegistrarPagamento acesso = (usuarioId, pessoaId) -> usuarioId == 7 && pessoaId == 42;
+        var registrar = new RegistrarPagamento(repositorio, acesso);
+        var pagamento = new Pagamento(0, cobranca.id(), LocalDate.of(2026, 12, 10),
+                new BigDecimal("40.00"), FormaPagamento.PIX, "pix-fin-04", 7);
+
+        var falha = assertThrows(FalhaFinanceiro.class, () -> registrar.executar(8, pagamento));
+
+        assertEquals(FalhaFinanceiro.Codigo.NAO_AUTORIZADO, falha.codigo());
+        assertEquals(0, contar("SELECT COUNT(*) FROM pagamento"));
+        var salvo = registrar.executar(7, pagamento);
+
+        assertTrue(salvo.id() > 0);
+        assertEquals(1, contar("SELECT COUNT(*) FROM pagamento WHERE cobranca_id = " + cobranca.id()));
+        assertEquals(0, new BigDecimal("60.00").compareTo(new RepositorioCobrancasMysql(fonte)
+                .listarPorPessoa(42).getFirst().saldo()));
     }
 
     @Test
