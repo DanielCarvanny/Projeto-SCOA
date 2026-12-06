@@ -34,6 +34,19 @@ public final class ContratoFinanceiro {
         return fim == null || !d.isAfter(fim);
     }
 
+    public CoberturaVigenciaContrato coberturaNoPeriodo(LocalDate inicioPeriodo, LocalDate fimPeriodo) {
+        if (inicioPeriodo == null || fimPeriodo == null || fimPeriodo.isBefore(inicioPeriodo)) {
+            throw new FalhaFinanceiro(FalhaFinanceiro.Codigo.DADOS_INVALIDOS);
+        }
+        if (!ativo || inicio.isAfter(fimPeriodo) || (fim != null && fim.isBefore(inicioPeriodo))) {
+            return CoberturaVigenciaContrato.FORA_DA_VIGENCIA;
+        }
+        if (!inicio.isAfter(inicioPeriodo) && (fim == null || !fim.isBefore(fimPeriodo))) {
+            return CoberturaVigenciaContrato.INTEGRAL;
+        }
+        return CoberturaVigenciaContrato.PARCIAL;
+    }
+
     public long id() { return id; }
     public long pessoaId() { return pessoaId; }
     public Long alunoId() { return alunoId; }
