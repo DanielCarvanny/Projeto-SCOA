@@ -8,9 +8,11 @@ import br.edu.scoa.financeiro.aplicacao.contratos.AcessoContratosFinanceiros;
 import br.edu.scoa.financeiro.aplicacao.contratos.RegistrarContratoFinanceiro;
 import br.edu.scoa.financeiro.dominio.ContratoFinanceiro;
 import br.edu.scoa.financeiro.dominio.FalhaFinanceiro;
+import br.edu.scoa.financeiro.dominio.FormaPagamento;
 import br.edu.scoa.financeiro.dominio.ModalidadeCobranca;
 import br.edu.scoa.financeiro.dominio.Cobranca;
 import br.edu.scoa.financeiro.dominio.OrigemCobranca;
+import br.edu.scoa.financeiro.dominio.Pagamento;
 import br.edu.scoa.financeiro.dominio.SituacaoCobranca;
 import br.edu.scoa.financeiro.dominio.TipoModalidade;
 import java.math.BigDecimal;
@@ -99,6 +101,69 @@ class MigracoesFinanceiroMysqlIT {
             comando.setString(4, "transacao-2099-2");
             assertThrows(SQLException.class, () -> comando.executeUpdate());
         }
+    }
+
+    @Test
+    void registraPagamentoParcialAtualizaSaldoEReexecutaSemDuplicar() throws Exception {
+        var contrato = salvarContrato();
+        var cobranca = new RepositorioCobrancasMysql(fonte).salvar(7,
+                mensalidade(contrato.id(), new BigDecimal("100.00")));
+        var pagamento = new Pagamento(0, cobranca.id(), LocalDate.of(2026, 12, 10),
+                new BigDecimal("35.00"), FormaPagamento.PIX, "pix-fin-01", 7);
+        var repositorio = new RepositorioPagamentosMysql(fonte);
+
+        var salvo = repositorio.salvar(7, pagamento);
+        var repetido = repositorio.salvar(7, pagamento);
+        var alterado = new Pagamento(0, cobranca.id(), pagamento.data(), new BigDecimal("36.00"),
+                FormaPagamento.PIX, pagamento.comprovante(), 7);
+
+        assertTrue(salvo.id() > 0);
+        assertEquals(salvo.id(), repetido.id());
+        var falha = assertThrows(FalhaFinanceiro.class, () -> repositorio.salvar(7, alterado));
+        assertEquals(FalhaFinanceiro.Codigo.CONFLITO, falha.codigo());
+        assertEquals(1, contar("SELECT COUNT(*) FROM pagamento WHERE comprovante = 'pix-fin-01'"));
+        assertEquals(1, contar("SELECT COUNT(*) FROM financeiro_auditoria WHERE entidade = 'PAGAMENTO' AND entidade_id = " + salvo.id()));
+        assertEquals(0, new BigDecimal("65.00").compareTo(new RepositorioCobrancasMysql(fonte)
+                .listarPorPessoa(42).getFirst().saldo()));
+        assertEquals(SituacaoCobranca.PARCIALMENTE_PAGA,
+                new RepositorioCobrancasMysql(fonte).listarPorPessoa(42).getFirst().situacao());
+    }
+
+    @Test
+    void revertePagamentoQuandoValorExcedeSaldo() throws Exception {
+        var contrato = salvarContrato();
+        var cobranca = new RepositorioCobrancasMysql(fonte).salvar(7,
+                mensalidade(contrato.id(), new BigDecimal("100.00")));
+        var pagamento = new Pagamento(0, cobranca.id(), LocalDate.of(2026, 12, 10),
+                new BigDecimal("101.00"), FormaPagamento.PIX, "pix-fin-02", 7);
+
+        var falha = assertThrows(FalhaFinanceiro.class,
+                () -> new RepositorioPagamentosMysql(fonte).salvar(7, pagamento));
+
+        assertEquals(FalhaFinanceiro.Codigo.DADOS_INVALIDOS, falha.codigo());
+        assertEquals(0, contar("SELECT COUNT(*) FROM pagamento"));
+        assertEquals(0, new BigDecimal("100.00").compareTo(new RepositorioCobrancasMysql(fonte)
+                .listarPorPessoa(42).getFirst().saldo()));
+    }
+
+    @Test
+    void reverteRecebimentoEAtualizacaoQuandoAuditoriaFalha() throws Exception {
+        var contrato = salvarContrato();
+        var cobranca = new RepositorioCobrancasMysql(fonte).salvar(7,
+                mensalidade(contrato.id(), new BigDecimal("100.00")));
+        try (var conexao = fonte.getConnection(); var comando = conexao.createStatement()) {
+            comando.execute("CREATE TRIGGER teste_falha_financeiro_auditoria BEFORE INSERT ON financeiro_auditoria FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Falha de teste'");
+        }
+        var pagamento = new Pagamento(0, cobranca.id(), LocalDate.of(2026, 12, 10),
+                new BigDecimal("25.00"), FormaPagamento.PIX, "pix-fin-03", 7);
+
+        var falha = assertThrows(FalhaFinanceiro.class,
+                () -> new RepositorioPagamentosMysql(fonte).salvar(7, pagamento));
+
+        assertEquals(FalhaFinanceiro.Codigo.INDISPONIVEL, falha.codigo());
+        assertEquals(0, contar("SELECT COUNT(*) FROM pagamento"));
+        assertEquals(0, new BigDecimal("100.00").compareTo(new RepositorioCobrancasMysql(fonte)
+                .listarPorPessoa(42).getFirst().saldo()));
     }
 
     @Test
