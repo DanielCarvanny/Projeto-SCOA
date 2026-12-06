@@ -19,6 +19,23 @@ public final class RepositorioPagamentosMysql implements RepositorioPagamentos {
     }
 
     @Override
+    public Optional<Cobranca> consultarCobranca(long cobrancaId) {
+        if (cobrancaId <= 0) {
+            throw new FalhaFinanceiro(FalhaFinanceiro.Codigo.DADOS_INVALIDOS);
+        }
+        String sql = "SELECT id, pessoa_id, contrato_id, multa_id, origem, competencia, data_vencimento, valor_bruto, valor_liquido, saldo, situacao, carga_horaria, tarifa FROM cobranca WHERE id = ?";
+        try (var conexao = fonte.getConnection(); var comando = conexao.prepareStatement(sql)) {
+            comando.setLong(1, cobrancaId);
+            try (var resultado = comando.executeQuery()) {
+                return resultado.next() ? Optional.of(mapearCobranca(resultado)) : Optional.empty();
+            }
+        } catch (SQLException erro) {
+            throw new FalhaFinanceiro(FalhaFinanceiro.Codigo.INDISPONIVEL,
+                    "nao foi possivel consultar a cobranca");
+        }
+    }
+
+    @Override
     public Pagamento salvar(long usuarioId, Pagamento pagamento) {
         if (usuarioId <= 0 || pagamento == null) {
             throw new FalhaFinanceiro(FalhaFinanceiro.Codigo.DADOS_INVALIDOS);
@@ -67,23 +84,26 @@ public final class RepositorioPagamentosMysql implements RepositorioPagamentos {
                 if (!resultado.next()) {
                     throw new FalhaFinanceiro(FalhaFinanceiro.Codigo.NAO_ENCONTRADO);
                 }
-                long contratoId = resultado.getLong("contrato_id");
-                Long contrato = resultado.wasNull() ? null : contratoId;
-                long multaId = resultado.getLong("multa_id");
-                Long multa = resultado.wasNull() ? null : multaId;
-                Integer carga = resultado.getObject("carga_horaria") == null
-                        ? null : resultado.getInt("carga_horaria");
-                try {
-                    return new Cobranca(resultado.getLong("id"), resultado.getLong("pessoa_id"), contrato,
-                            OrigemCobranca.valueOf(resultado.getString("origem")), resultado.getString("competencia"),
-                            resultado.getDate("data_vencimento").toLocalDate(), resultado.getBigDecimal("valor_bruto"),
-                            resultado.getBigDecimal("valor_liquido"), resultado.getBigDecimal("saldo"),
-                            SituacaoCobranca.valueOf(resultado.getString("situacao")), carga,
-                            resultado.getBigDecimal("tarifa"), multa);
-                } catch (FalhaFinanceiro | IllegalArgumentException erro) {
-                    throw new SQLException("cobranca persistida invalida", erro);
-                }
+                return mapearCobranca(resultado);
             }
+        }
+    }
+
+    private Cobranca mapearCobranca(java.sql.ResultSet resultado) throws SQLException {
+        long contratoId = resultado.getLong("contrato_id");
+        Long contrato = resultado.wasNull() ? null : contratoId;
+        long multaId = resultado.getLong("multa_id");
+        Long multa = resultado.wasNull() ? null : multaId;
+        Integer carga = resultado.getObject("carga_horaria") == null ? null : resultado.getInt("carga_horaria");
+        try {
+            return new Cobranca(resultado.getLong("id"), resultado.getLong("pessoa_id"), contrato,
+                    OrigemCobranca.valueOf(resultado.getString("origem")), resultado.getString("competencia"),
+                    resultado.getDate("data_vencimento").toLocalDate(), resultado.getBigDecimal("valor_bruto"),
+                    resultado.getBigDecimal("valor_liquido"), resultado.getBigDecimal("saldo"),
+                    SituacaoCobranca.valueOf(resultado.getString("situacao")), carga,
+                    resultado.getBigDecimal("tarifa"), multa);
+        } catch (FalhaFinanceiro | IllegalArgumentException erro) {
+            throw new SQLException("cobranca persistida invalida", erro);
         }
     }
 
