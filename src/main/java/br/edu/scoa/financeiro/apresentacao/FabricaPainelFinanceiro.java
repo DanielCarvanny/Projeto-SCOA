@@ -3,9 +3,13 @@ package br.edu.scoa.financeiro.apresentacao;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.AcessoFinanceiro;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.ConsultarCobrancas;
 import br.edu.scoa.financeiro.aplicacao.contratos.AcessoContratosFinanceiros;
+import br.edu.scoa.financeiro.aplicacao.contratos.AcessoConsultaContratoFinanceiro;
+import br.edu.scoa.financeiro.aplicacao.contratos.ConsultarContratoFinanceiro;
 import br.edu.scoa.financeiro.aplicacao.contratos.RegistrarContratoFinanceiro;
 import br.edu.scoa.financeiro.apresentacao.cobrancas.PainelCobrancas;
 import br.edu.scoa.financeiro.apresentacao.contratos.ControladorContratosFinanceiros;
+import br.edu.scoa.financeiro.apresentacao.contratos.ControladorConsultaContratoFinanceiro;
+import br.edu.scoa.financeiro.apresentacao.contratos.PainelConsultaContratoFinanceiro;
 import br.edu.scoa.financeiro.apresentacao.contratos.PainelContratoFinanceiro;
 import br.edu.scoa.financeiro.infraestrutura.persistencia.RepositorioCobrancasMysql;
 import br.edu.scoa.financeiro.infraestrutura.persistencia.RepositorioContratosFinanceirosMysql;
@@ -34,5 +38,13 @@ public final class FabricaPainelFinanceiro {
         var registrar = new RegistrarContratoFinanceiro(acessoContratos, repositorio);
         var controlador = new ControladorContratosFinanceiros(registrar, usuarioId);
         return new PainelContratoFinanceiro(controlador);
+    }
+
+    public PainelConsultaContratoFinanceiro criarConsultaContrato(long usuarioId,
+            AcessoConsultaContratoFinanceiro acesso) {
+        var repositorio = new RepositorioContratosFinanceirosMysql(fonte);
+        var caso = new ConsultarContratoFinanceiro(repositorio, acesso);
+        var controlador = new ControladorConsultaContratoFinanceiro(caso, usuarioId);
+        return new PainelConsultaContratoFinanceiro(controlador);
     }
 }

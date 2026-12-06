@@ -2,7 +2,9 @@ package br.edu.scoa.financeiro.apresentacao;
 
 import br.edu.scoa.financeiro.aplicacao.cobrancas.AcessoFinanceiro;
 import br.edu.scoa.financeiro.aplicacao.contratos.AcessoContratosFinanceiros;
+import br.edu.scoa.financeiro.aplicacao.contratos.AcessoConsultaContratoFinanceiro;
 import br.edu.scoa.financeiro.apresentacao.cobrancas.PainelCobrancas;
+import br.edu.scoa.financeiro.apresentacao.contratos.PainelConsultaContratoFinanceiro;
 import br.edu.scoa.financeiro.apresentacao.contratos.PainelContratoFinanceiro;
 import com.mysql.cj.jdbc.MysqlDataSource;
 import org.junit.jupiter.api.Test;
@@ -14,9 +16,11 @@ class FabricaPainelFinanceiroTest {
         var fonte = new MysqlDataSource();
         AcessoFinanceiro acessoCobrancas = (usuarioId, pessoaId) -> true;
         AcessoContratosFinanceiros acessoContratos = (usuarioId, pessoaId) -> true;
+        AcessoConsultaContratoFinanceiro acessoConsulta = (usuarioId, pessoaId) -> true;
         var fabrica = new FabricaPainelFinanceiro(fonte, acessoCobrancas, acessoContratos);
 
         assertInstanceOf(PainelCobrancas.class, fabrica.criarConsultaCobrancas(7, 42));
         assertInstanceOf(PainelContratoFinanceiro.class, fabrica.criarCadastroContrato(7));
+        assertInstanceOf(PainelConsultaContratoFinanceiro.class, fabrica.criarConsultaContrato(7, acessoConsulta));
     }
 }
