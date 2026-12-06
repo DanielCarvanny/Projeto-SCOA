@@ -12,6 +12,7 @@ import br.edu.scoa.financeiro.dominio.ModalidadeCobranca;
 import br.edu.scoa.financeiro.dominio.Cobranca;
 import br.edu.scoa.financeiro.dominio.OrigemCobranca;
 import br.edu.scoa.financeiro.dominio.SituacaoCobranca;
+import br.edu.scoa.financeiro.dominio.TipoModalidade;
 import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -171,6 +172,24 @@ class MigracoesFinanceiroMysqlIT {
         assertTrue(repositorio.consultar(salvo.id() + 1).isEmpty());
         var falha = assertThrows(FalhaFinanceiro.class, () -> repositorio.consultar(0));
         assertEquals(FalhaFinanceiro.Codigo.DADOS_INVALIDOS, falha.codigo());
+    }
+
+    @Test
+    void consultaContratoFixoSemAlunoEComCriterioPersistido() {
+        var contrato = new ContratoFinanceiro(0, 42, null,
+                LocalDate.of(2026, 2, 10), LocalDate.of(2026, 3, 25), true,
+                ModalidadeCobranca.fixa(new BigDecimal("315.00"), "Valor integral"));
+        var repositorio = new RepositorioContratosFinanceirosMysql(fonte);
+        var salvo = repositorio.salvar(7, contrato);
+
+        var consultado = repositorio.consultar(salvo.id()).orElseThrow();
+
+        assertNull(consultado.alunoId());
+        assertEquals(LocalDate.of(2026, 2, 10), consultado.inicio());
+        assertEquals(LocalDate.of(2026, 3, 25), consultado.fim());
+        assertEquals(TipoModalidade.FIXA, consultado.modalidade().tipo());
+        assertEquals(0, new BigDecimal("315.00").compareTo(consultado.modalidade().valor()));
+        assertEquals("Valor integral", consultado.modalidade().criterio());
     }
 
     @Test
