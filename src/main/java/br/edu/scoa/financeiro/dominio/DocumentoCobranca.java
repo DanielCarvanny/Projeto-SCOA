@@ -14,7 +14,8 @@ public final class DocumentoCobranca {
     private final NaturezaDocumento natureza;
 
     public DocumentoCobranca(long id, long cobrancaId, String codigoBarras, LocalDate emissao, LocalDate vencimento, BigDecimal valor, NaturezaDocumento natureza) {
-        if (cobrancaId <= 0 || codigoBarras == null || codigoBarras.isBlank() || emissao == null || vencimento == null || valor == null || natureza == null) {
+        if (id < 0 || cobrancaId <= 0 || codigoBarras == null || codigoBarras.isBlank() || emissao == null
+                || vencimento == null || valor == null || natureza == null) {
             throw new FalhaFinanceiro(FalhaFinanceiro.Codigo.DADOS_INVALIDOS, "dados do documento invalidos");
         }
         if (vencimento.isBefore(emissao)) {
