@@ -20,6 +20,9 @@ import br.edu.scoa.financeiro.dominio.TipoModalidade;
 import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -152,6 +155,39 @@ class MigracoesFinanceiroMysqlIT {
         assertEquals(1, contar("SELECT COUNT(*) FROM pagamento WHERE cobranca_id = " + cobranca.id()));
         assertEquals(0, new BigDecimal("60.00").compareTo(new RepositorioCobrancasMysql(fonte)
                 .listarPorPessoa(42).getFirst().saldo()));
+    }
+
+    @Test
+    void recebimentosConcorrentesNaoUltrapassamSaldo() throws Exception {
+        var contrato = salvarContrato();
+        var cobranca = new RepositorioCobrancasMysql(fonte).salvar(7,
+                mensalidade(contrato.id(), new BigDecimal("100.00")));
+        var repositorio = new RepositorioPagamentosMysql(fonte);
+        var inicio = new CountDownLatch(1);
+        var preparados = new CountDownLatch(2);
+        var executor = Executors.newFixedThreadPool(2);
+        var primeiro = new Pagamento(0, cobranca.id(), LocalDate.of(2026, 12, 10),
+                new BigDecimal("80.00"), FormaPagamento.PIX, "pix-concorrente-1", 7);
+        var segundo = new Pagamento(0, cobranca.id(), LocalDate.of(2026, 12, 10),
+                new BigDecimal("80.00"), FormaPagamento.PIX, "pix-concorrente-2", 7);
+        var tarefaUm = executor.submit(() -> tentarReceber(preparados, inicio, repositorio, primeiro));
+        var tarefaDois = executor.submit(() -> tentarReceber(preparados, inicio, repositorio, segundo));
+
+        try {
+            assertTrue(preparados.await(10, TimeUnit.SECONDS));
+            inicio.countDown();
+            var resultadoUm = tarefaUm.get(20, TimeUnit.SECONDS);
+            var resultadoDois = tarefaDois.get(20, TimeUnit.SECONDS);
+
+            assertTrue((resultadoUm == null && resultadoDois == FalhaFinanceiro.Codigo.DADOS_INVALIDOS)
+                    || (resultadoDois == null && resultadoUm == FalhaFinanceiro.Codigo.DADOS_INVALIDOS));
+            assertEquals(1, contar("SELECT COUNT(*) FROM pagamento WHERE cobranca_id = " + cobranca.id()));
+            assertEquals(0, new BigDecimal("20.00").compareTo(new RepositorioCobrancasMysql(fonte)
+                    .listarPorPessoa(42).getFirst().saldo()));
+        } finally {
+            inicio.countDown();
+            executor.shutdownNow();
+        }
     }
 
     @Test
@@ -371,6 +407,21 @@ class MigracoesFinanceiroMysqlIT {
             comando.setString(3, forma);
             comando.setString(4, comprovante);
             comando.executeUpdate();
+        }
+    }
+
+    private FalhaFinanceiro.Codigo tentarReceber(CountDownLatch preparados, CountDownLatch inicio,
+            RepositorioPagamentosMysql repositorio, Pagamento pagamento) {
+        try {
+            preparados.countDown();
+            inicio.await();
+            repositorio.salvar(7, pagamento);
+            return null;
+        } catch (FalhaFinanceiro erro) {
+            return erro.codigo();
+        } catch (InterruptedException erro) {
+            Thread.currentThread().interrupt();
+            return FalhaFinanceiro.Codigo.INDISPONIVEL;
         }
     }
 
