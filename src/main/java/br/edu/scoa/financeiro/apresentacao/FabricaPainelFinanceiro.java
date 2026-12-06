@@ -1,18 +1,23 @@
 package br.edu.scoa.financeiro.apresentacao;
 
 import br.edu.scoa.financeiro.aplicacao.cobrancas.AcessoFinanceiro;
+import br.edu.scoa.financeiro.aplicacao.cobrancas.AcessoRegistrarPagamento;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.ConsultarCobrancas;
+import br.edu.scoa.financeiro.aplicacao.cobrancas.RegistrarPagamento;
 import br.edu.scoa.financeiro.aplicacao.contratos.AcessoContratosFinanceiros;
 import br.edu.scoa.financeiro.aplicacao.contratos.AcessoConsultaContratoFinanceiro;
 import br.edu.scoa.financeiro.aplicacao.contratos.ConsultarContratoFinanceiro;
 import br.edu.scoa.financeiro.aplicacao.contratos.RegistrarContratoFinanceiro;
 import br.edu.scoa.financeiro.apresentacao.cobrancas.PainelCobrancas;
+import br.edu.scoa.financeiro.apresentacao.cobrancas.ControladorPagamentos;
+import br.edu.scoa.financeiro.apresentacao.cobrancas.PainelPagamentos;
 import br.edu.scoa.financeiro.apresentacao.contratos.ControladorContratosFinanceiros;
 import br.edu.scoa.financeiro.apresentacao.contratos.ControladorConsultaContratoFinanceiro;
 import br.edu.scoa.financeiro.apresentacao.contratos.PainelConsultaContratoFinanceiro;
 import br.edu.scoa.financeiro.apresentacao.contratos.PainelContratoFinanceiro;
 import br.edu.scoa.financeiro.infraestrutura.persistencia.RepositorioCobrancasMysql;
 import br.edu.scoa.financeiro.infraestrutura.persistencia.RepositorioContratosFinanceirosMysql;
+import br.edu.scoa.financeiro.infraestrutura.persistencia.RepositorioPagamentosMysql;
 import javax.sql.DataSource;
 
 public final class FabricaPainelFinanceiro {
@@ -46,5 +51,12 @@ public final class FabricaPainelFinanceiro {
         var caso = new ConsultarContratoFinanceiro(repositorio, acesso);
         var controlador = new ControladorConsultaContratoFinanceiro(caso, usuarioId);
         return new PainelConsultaContratoFinanceiro(controlador);
+    }
+
+    public PainelPagamentos criarRegistroPagamento(long usuarioId, AcessoRegistrarPagamento acesso) {
+        var repositorio = new RepositorioPagamentosMysql(fonte);
+        var registrar = new RegistrarPagamento(repositorio, acesso);
+        var controlador = new ControladorPagamentos(registrar, usuarioId);
+        return new PainelPagamentos(controlador);
     }
 }
