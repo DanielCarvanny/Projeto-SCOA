@@ -4,6 +4,7 @@ import br.edu.scoa.financeiro.aplicacao.cobrancas.AcessoFinanceiro;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.AcessoGerarCobrancaMensal;
 import br.edu.scoa.financeiro.aplicacao.beneficios.AcessoBeneficiosFinanceiros;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.AcessoRegistrarPagamento;
+import br.edu.scoa.financeiro.aplicacao.cobrancas.AcessoRegistrarDocumentoCobranca;
 import br.edu.scoa.financeiro.aplicacao.contratos.AcessoContratosFinanceiros;
 import br.edu.scoa.financeiro.aplicacao.contratos.AcessoConsultaContratoFinanceiro;
 import br.edu.scoa.financeiro.apresentacao.cobrancas.PainelCobrancas;
@@ -26,6 +27,7 @@ class FabricaPainelFinanceiroTest {
         AcessoContratosFinanceiros acessoContratos = (usuarioId, pessoaId) -> true;
         AcessoConsultaContratoFinanceiro acessoConsulta = (usuarioId, pessoaId) -> true;
         AcessoGerarCobrancaMensal acessoGeracao = (usuarioId, pessoaId) -> true;
+        AcessoRegistrarDocumentoCobranca acessoDocumento = (usuarioId, pessoaId) -> true;
         AcessoBeneficiosFinanceiros acessoBeneficios = (usuarioId, pessoaId) -> true;
         var inscricoes = (br.edu.scoa.financeiro.aplicacao.academico.ConsultaInscricoesAcademicas)
                 (matriculaId, periodoId) -> java.util.List.of();
@@ -40,5 +42,11 @@ class FabricaPainelFinanceiroTest {
         assertInstanceOf(PainelRelatorioFinanceiro.class, fabrica.criarRelatorioFinanceiro(7));
         assertInstanceOf(PainelBeneficiosFinanceiros.class,
                 fabrica.criarCadastroBeneficio(7, acessoBeneficios));
+        var painel = fabrica.criarPainel(7, 42, acessoConsulta, acessoGeracao, inscricoes,
+                acessoPagamentos, acessoDocumento, acessoBeneficios);
+        assertEquals(7, painel.abas().getTabCount());
+        assertEquals("Contratos", painel.abas().getTitleAt(0));
+        assertEquals("Cobranças", painel.abas().getTitleAt(1));
+        assertEquals("Benefícios", painel.abas().getTitleAt(6));
     }
 }

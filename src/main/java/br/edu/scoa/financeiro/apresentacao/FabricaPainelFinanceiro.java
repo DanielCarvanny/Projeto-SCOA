@@ -121,4 +121,16 @@ public final class FabricaPainelFinanceiro {
         var controlador = new ControladorBeneficiosFinanceiros(registrar, consultar, usuarioId);
         return new PainelBeneficiosFinanceiros(controlador);
     }
+
+    public PainelFinanceiro criarPainel(long usuarioId, long pessoaId,
+            AcessoConsultaContratoFinanceiro acessoConsultaContrato,
+            AcessoGerarCobrancaMensal acessoGerarCobranca, ConsultaInscricoesAcademicas inscricoes,
+            AcessoRegistrarPagamento acessoPagamento, AcessoRegistrarDocumentoCobranca acessoDocumento,
+            AcessoBeneficiosFinanceiros acessoBeneficios) {
+        return new PainelFinanceiro(criarCadastroContrato(usuarioId),
+                criarConsultaContrato(usuarioId, acessoConsultaContrato), criarConsultaCobrancas(usuarioId, pessoaId),
+                criarGeracaoMensal(usuarioId, acessoGerarCobranca, inscricoes),
+                criarRegistroPagamento(usuarioId, acessoPagamento), criarRegistroDocumento(usuarioId, acessoDocumento),
+                criarRelatorioFinanceiro(usuarioId), criarCadastroBeneficio(usuarioId, acessoBeneficios));
+    }
 }

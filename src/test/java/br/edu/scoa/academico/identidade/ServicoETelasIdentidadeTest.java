@@ -5,11 +5,13 @@ import br.edu.scoa.academico.dominio.identidade.*;
 import br.edu.scoa.academico.infraestrutura.identidade.*;
 import br.edu.scoa.academico.apresentacao.identidade.*;
 import br.edu.scoa.academico.apresentacao.alunos.DialogosAluno;
+import br.edu.scoa.financeiro.dominio.FalhaFinanceiro;
 import javax.swing.*;
 import java.awt.*;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.function.BiFunction;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 class ServicoETelasIdentidadeTest {
@@ -35,7 +37,8 @@ class ServicoETelasIdentidadeTest {
     final Memoria repo=new Memoria();final Relogio relogio=new Relogio();
     final ServicoIdentidade servico=new ServicoIdentidade(repo,new SenhasPbkdf2(),relogio);
     PainelIdentidade painel;String erro;
-    void criar()throws Exception{SwingUtilities.invokeAndWait(()->painel=new PainelIdentidade(servico,new DialogosAluno(){public void informar(Component c,String m){}public void erro(Component c,String m){erro=m;}public boolean confirmar(Component c,String m){return true;}},(s,a)->new JPanel()));}
+    void criar()throws Exception{criar(null);}
+    void criar(BiFunction<Sessao,Conta,JComponent> abrirFinanceiro)throws Exception{SwingUtilities.invokeAndWait(()->painel=new PainelIdentidade(servico,new DialogosAluno(){public void informar(Component c,String m){}public void erro(Component c,String m){erro=m;}public boolean confirmar(Component c,String m){return true;}},(s,a)->new JPanel(),null,null,null,null,abrirFinanceiro));}
     Component item(Container c,String id){for(Component f:c.getComponents()){if(id.equals(f.getName()))return f;if(f instanceof Container p){var achado=item(p,id);if(achado!=null)return achado;}}return null;}
     void clicar(String id)throws Exception{SwingUtilities.invokeAndWait(()->((JButton)item(painel,id)).doClick());}
     void preencher(String id,String t)throws Exception{SwingUtilities.invokeAndWait(()->((JTextField)item(painel,id)).setText(t));}
@@ -50,6 +53,10 @@ class ServicoETelasIdentidadeTest {
         var nova=servico.entrar("coord","senha123".toCharArray());servico.sair(nova);assertThrows(FalhaIdentidade.class,()->servico.verificar(nova));
     }
     @Test void contaAlteradaRevogaSessao(){var s=servico.entrar("coord","senha123".toCharArray());repo.conta=new Conta(7,42,"coord",Perfil.ALUNO,true,2);assertThrows(FalhaIdentidade.class,()->servico.verificar(s));}
+    @Test void coordenadorConsultaEGereFinanceiro(){var s=servico.entrar("coord","senha123".toCharArray());var acesso=new AcessoFinanceiroAutenticado(servico,s);assertTrue(acesso.podeConsultarCobrancas(7,81));assertTrue(acesso.podeRegistrarContrato(7,81));assertTrue(acesso.podeGerarCobranca(7,81));assertTrue(acesso.podeRegistrarPagamento(7,81));assertTrue(acesso.podeRegistrarDocumento(7,81));assertTrue(acesso.podeGerirBeneficios(7,81));}
+    @Test void alunoConsultaSomenteAsPropriasCobrancas(){repo.conta=new Conta(7,42,"coord",Perfil.ALUNO,true,1);var s=servico.entrar("coord","senha123".toCharArray());var acesso=new AcessoFinanceiroAutenticado(servico,s);assertTrue(acesso.podeConsultarCobrancas(7,42));assertTrue(acesso.podeConsultarContrato(7,42));assertFalse(acesso.podeConsultarCobrancas(7,81));assertFalse(acesso.podeRegistrarContrato(7,42));assertFalse(acesso.podeGerarCobranca(7,42));assertFalse(acesso.podeRegistrarPagamento(7,42));assertFalse(acesso.podeRegistrarDocumento(7,42));assertFalse(acesso.podeGerirBeneficios(7,42));}
+    @Test void professorNaoTemPermissaoFinanceira(){repo.conta=new Conta(7,42,"coord",Perfil.PROFESSOR,true,1);var s=servico.entrar("coord","senha123".toCharArray());var acesso=new AcessoFinanceiroAutenticado(servico,s);assertFalse(acesso.podeConsultarCobrancas(7,42));assertFalse(acesso.podeConsultarContrato(7,42));}
+    @Test void acessoFinanceiroConfereSessaoEVersaoDaConta(){var s=servico.entrar("coord","senha123".toCharArray());var acesso=new AcessoFinanceiroAutenticado(servico,s);assertFalse(acesso.podeRegistrarPagamento(8,42));servico.sair(s);var falha=assertThrows(FalhaFinanceiro.class,()->acesso.podeConsultarCobrancas(7,42));assertEquals(FalhaFinanceiro.Codigo.NAO_AUTORIZADO,falha.codigo());}
     @Test void fichaExibeDadosContaEVinculosSemConfundirAusencia()throws Exception {
         criar();entrar();clicar("pessoas");clicar("buscarPessoa");preencher("cpfBusca","12345678901");
         for(var vinculo:new VinculosAcademicos[]{new VinculosAcademicos(false,false,false),new VinculosAcademicos(true,false,false),new VinculosAcademicos(false,true,true),new VinculosAcademicos(true,true,true)}) {
@@ -84,6 +91,15 @@ class ServicoETelasIdentidadeTest {
         SwingUtilities.invokeAndWait(()->assertNull(item((Container)item(painel,"menu"),"pessoas")));
         clicar("meuContato");esperar("dadosPessoa");SwingUtilities.invokeAndWait(()->assertFalse(((JTextField)item(painel,"nome")).isEditable()));
         preencher("email","novo@example.invalid");clicar("cancelarPessoa");esperar("menu");assertEquals(0,repo.escritas);clicar("sair");esperar("login");
+    }
+    @Test void abreFinanceiroComASessaoAtualDoUsuario()throws Exception{
+        long[] usuario={0};criar((s,c)->{usuario[0]=s.usuarioId();return new JPanel();});entrar();
+        SwingUtilities.invokeAndWait(()->assertNotNull(item((Container)item(painel,"menu"),"financeiro")));
+        clicar("financeiro");esperar("vinculo");assertEquals(7,usuario[0]);
+    }
+    @Test void alunoAbreFinanceiroComSeuVinculoAutenticado()throws Exception{
+        repo.conta=new Conta(7,42,"coord",Perfil.ALUNO,true,1);Perfil[] perfil={null};criar((s,c)->{perfil[0]=c.perfil();return new JPanel();});entrar();
+        clicar("financeiro");esperar("vinculo");assertEquals(Perfil.ALUNO,perfil[0]);
     }
     void previa(String nome)throws Exception{SwingUtilities.invokeAndWait(()->{painel.setSize(860,780);organizar(painel);var img=new java.awt.image.BufferedImage(860,780,java.awt.image.BufferedImage.TYPE_INT_RGB);var g=img.createGraphics();try{painel.printAll(g);javax.imageio.ImageIO.write(img,"png",java.nio.file.Path.of("target","identidade-"+nome+".png").toFile());}catch(java.io.IOException e){throw new IllegalStateException(e);}finally{g.dispose();}});}
     void organizar(Container c){c.doLayout();for(Component f:c.getComponents())if(f instanceof Container p)organizar(p);}
