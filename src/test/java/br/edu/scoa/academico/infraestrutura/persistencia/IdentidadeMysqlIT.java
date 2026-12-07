@@ -1,4 +1,5 @@
 package br.edu.scoa.academico.infraestrutura.persistencia;
+import br.edu.scoa.fundacao.persistencia.ConfiguracaoBanco;
 import br.edu.scoa.academico.aplicacao.identidade.*;
 import br.edu.scoa.academico.aplicacao.alunos.*;
 import br.edu.scoa.academico.aplicacao.professores.*;
@@ -6,6 +7,7 @@ import br.edu.scoa.academico.dominio.identidade.*;
 import br.edu.scoa.academico.dominio.alunos.*;
 import br.edu.scoa.academico.dominio.professores.*;
 import br.edu.scoa.academico.infraestrutura.identidade.*;
+import br.edu.scoa.academico.apresentacao.AdaptadorIdentidadeParaAdministrativo;
 import org.junit.jupiter.api.*;
 import java.time.*;
 import java.util.concurrent.*;
@@ -61,6 +63,47 @@ class IdentidadeMysqlIT {
         assertEquals("novo@example.invalid",reaberto.pessoaPorId(aluno.pessoaId()).orElseThrow().email());
         assertEquals(aluno,new RepositorioAlunosMysql(banco).consultar(aluno.id()).orElseThrow());
         assertEquals(professor,new RepositorioProfessoresMysql(banco).consultar(professor.id()).orElseThrow());
+    }
+    @Test void consultaCompletudeValidaSessaoEscopoCamposEAdaptador()throws Exception{
+        assertEquals(SESSAO_INVALIDA,assertThrows(FalhaIdentidade.class,()->servico.cadastroPessoalCompleto(null,coordenador.pessoaId())).codigo());
+        assertTrue(servico.cadastroPessoalCompleto(coordenador,coordenador.pessoaId()));
+        assertFalse(servico.cadastroPessoalCompleto(coordenador,Long.MAX_VALUE));
+
+        var completo=servico.criarPessoa(coordenador,"52998224725","Pessoa Completa","completa@example.invalid","");
+        var incompleto=servico.criarPessoa(coordenador,"11144477735","Pessoa Incompleta","incompleta@example.invalid","");
+        var adaptador=new AdaptadorIdentidadeParaAdministrativo(servico);
+        assertTrue(adaptador.pessoaTemCadastroCompleto(coordenador,completo.pessoaId()));
+        assertFalse(adaptador.pessoaTemCadastroCompleto(coordenador,Long.MAX_VALUE));
+
+        try(var c=banco.abrir();var q=c.prepareStatement("UPDATE pessoa SET email=NULL WHERE id=?")){
+            q.setLong(1,incompleto.pessoaId());assertEquals(1,q.executeUpdate());
+        }
+        assertFalse(servico.cadastroPessoalCompleto(coordenador,incompleto.pessoaId()));
+        assertFalse(adaptador.pessoaTemCadastroCompleto(coordenador,incompleto.pessoaId()));
+        atualizarCampoPessoa("email","incompleta@example.invalid",incompleto.pessoaId());
+        atualizarCampoPessoa("nome",null,incompleto.pessoaId());
+        assertFalse(servico.cadastroPessoalCompleto(coordenador,incompleto.pessoaId()));
+        atualizarCampoPessoa("nome","Pessoa Incompleta",incompleto.pessoaId());
+        atualizarCampoPessoa("cpf",null,incompleto.pessoaId());
+        assertFalse(servico.cadastroPessoalCompleto(coordenador,incompleto.pessoaId()));
+
+        var alunos=new RepositorioAlunosMysql(banco);
+        var pessoaPropria=servico.criarPessoa(coordenador,"93541134780","Pessoa Própria","propria@example.invalid","");
+        alunos.cadastrar(pessoaPropria.pessoaId(),SituacaoCadastral.ATIVO,coordenador.usuarioId());
+        servico.criarConta(coordenador,pessoaPropria.pessoaId(),"propria","Teste123!".toCharArray(),Perfil.ALUNO);
+        var sessaoPropria=servico.entrar("propria","Teste123!".toCharArray());
+        assertTrue(servico.cadastroPessoalCompleto(sessaoPropria,pessoaPropria.pessoaId()));
+        assertTrue(adaptador.pessoaTemCadastroCompleto(sessaoPropria,pessoaPropria.pessoaId()));
+        assertEquals(NAO_AUTORIZADO,assertThrows(FalhaIdentidade.class,()->servico.cadastroPessoalCompleto(sessaoPropria,completo.pessoaId())).codigo());
+        assertEquals(NAO_AUTORIZADO,assertThrows(FalhaIdentidade.class,()->adaptador.pessoaTemCadastroCompleto(sessaoPropria,completo.pessoaId())).codigo());
+        assertEquals(SESSAO_INVALIDA,assertThrows(FalhaIdentidade.class,()->adaptador.pessoaTemCadastroCompleto(new Object(),completo.pessoaId())).codigo());
+    }
+
+    private void atualizarCampoPessoa(String campo,String valor,long pessoaId)throws Exception{
+        if(!java.util.Set.of("cpf","nome","email").contains(campo))throw new IllegalArgumentException("Campo fora da fixture.");
+        try(var c=banco.abrir();var q=c.prepareStatement("UPDATE pessoa SET "+campo+"=? WHERE id=?")){
+            if(valor==null)q.setNull(1,java.sql.Types.VARCHAR);else q.setString(1,valor);q.setLong(2,pessoaId);assertEquals(1,q.executeUpdate());
+        }
     }
     @Test void sessaoExpiraSaiEContaInativaRevoga(){
         relogio.agora=relogio.agora.plusSeconds(1800);

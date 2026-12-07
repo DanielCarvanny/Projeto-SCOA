@@ -6,6 +6,7 @@ import java.util.Optional;
 public interface RepositorioIdentidade {
     Optional<PessoaParaCadastro> pessoaPorCpf(String cpf);
     Optional<PessoaParaCadastro> pessoaPorId(long id);
+    boolean cadastroPessoalCompleto(long pessoaId);
     PessoaParaCadastro criarPessoa(String cpf,String nome,String email,String telefone,long autor);
     PessoaParaCadastro atualizarPessoa(PessoaParaCadastro esperada,String nome,String email,String telefone,long autor);
     Conta criarConta(long pessoaId,String login,String hash,Perfil perfil,long autor);

@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('Abrir','Migrar','Inicializar','Preparar')][string]$Acao='Abrir',
+    [ValidateSet('Abrir','Migrar','Inicializar','RedefinirSenha','SemearDemonstracao','Preparar')][string]$Acao='Abrir',
     [string]$ArquivoAmbiente='.env',
     [string]$Maven='mvn',
     [string]$RepositorioMaven=''
@@ -43,6 +43,8 @@ try {
     $argsJava=@('-cp',$classpath,'br.edu.scoa.academico.apresentacao.identidade.AplicacaoAcademica')
     if($Acao -eq 'Migrar'){$argsJava+='--migrar'}
     if($Acao -eq 'Inicializar'){$argsJava+='--inicializar'}
+    if($Acao -eq 'RedefinirSenha'){$argsJava+='--redefinir-senha'}
+    if($Acao -eq 'SemearDemonstracao'){$argsJava+='--semear-demonstracao'}
     & $java @argsJava
     if($LASTEXITCODE -ne 0){throw 'A operação não foi concluída. Confira a mensagem da aplicação.'}
 } finally { Pop-Location }

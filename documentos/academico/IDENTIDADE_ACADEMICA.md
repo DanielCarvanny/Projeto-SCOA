@@ -20,6 +20,7 @@ Pessoa é única e compartilhada por pessoaId. Conta (usuario) e vínculos Aluno
 - Senha: 8–128 caracteres, sem composição obrigatória. Login: 3–100 caracteres ASCII, letras/números e . _ @ -, começando por letra/número.
 - Situação/perfil da conta: atualização revoga sessões anteriores; não permite remover ou inativar o último coordenador ativo.
 - Primeira conta: comando local explícito, apenas quando nenhuma conta existe; operação serializada impede inicializações concorrentes. Senha digitada no terminal sem eco, sem valor padrão.
+- Completude cadastral para ADM-03A: `ServicoIdentidade.cadastroPessoalCompleto(Sessao, pessoaId)` valida a sessão, permite coordenador ativo ou a própria pessoa e retorna apenas booleano. CPF, nome e e-mail preenchidos são necessários; telefone permanece opcional. Pessoa inexistente ou cadastro incompleto retorna `false`.
 
 ### Matriz aprovada
 
@@ -32,6 +33,8 @@ Pessoa é única e compartilhada por pessoaId. Conta (usuario) e vínculos Aluno
 Aluno/Professor não alteram nome, CPF, perfil, situação acadêmica, situação docente ou titulação. No menu de acesso desta primeira versão, esses perfis recebem Meu contato e Sair; as portas de consulta acadêmica também restringem o acesso ao próprio vínculo. Coordenador recebe Pessoas e contas, Alunos e Professores. As verificações estão nos serviços, além da apresentação.
 
 Não há perfil Financeiro/Biblioteca/RH implementado por inferência. O contrato de permissões desses módulos será definido com seus responsáveis. A sessão é local ao processo desktop; não há API HTTP, SSO entre processos ou credenciais de acesso compartilhadas com outros sistemas.
+
+O adaptador de composição do Administrativo delega a validação e a consulta de completude a `ServicoIdentidade`; consumidores não acessam as tabelas de Pessoa nem recebem seus campos pessoais por essa operação.
 
 ## Executar no banco padrão
 

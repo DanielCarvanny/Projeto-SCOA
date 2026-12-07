@@ -21,6 +21,7 @@ class ServicoETelasIdentidadeTest {
         Memoria(){pessoas.put(42L,new PessoaParaCadastro(42,"12345678901","Pessoa Teste","p@example.invalid",""));}
         public Optional<PessoaParaCadastro> pessoaPorCpf(String cpf){return pessoas.values().stream().filter(p->p.cpf().equals(cpf)).findFirst();}
         public Optional<PessoaParaCadastro> pessoaPorId(long id){return Optional.ofNullable(pessoas.get(id));}
+        public boolean cadastroPessoalCompleto(long id){return pessoaPorId(id).filter(p->p.cpf()!=null&&!p.cpf().isBlank()&&p.nome()!=null&&!p.nome().isBlank()&&p.email()!=null&&!p.email().isBlank()).isPresent();}
         public PessoaParaCadastro criarPessoa(String cpf,String n,String e,String t,long u){escritas++;var p=new PessoaParaCadastro(43,cpf,n,e,t);pessoas.put(43L,p);return p;}
         public PessoaParaCadastro atualizarPessoa(PessoaParaCadastro p,String n,String e,String t,long u){escritas++;var novo=new PessoaParaCadastro(p.pessoaId(),p.cpf(),n,e,t);pessoas.put(p.pessoaId(),novo);return novo;}
         public Conta criarConta(long p,String l,String h,Perfil f,long u){throw new UnsupportedOperationException();}
