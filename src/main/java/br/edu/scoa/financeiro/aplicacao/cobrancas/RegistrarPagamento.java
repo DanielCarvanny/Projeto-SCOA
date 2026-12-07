@@ -13,7 +13,7 @@ public final class RegistrarPagamento {
     }
 
     public Pagamento executar(long usuarioId, Pagamento pagamento) {
-        if (usuarioId <= 0 || pagamento == null) {
+        if (usuarioId <= 0 || pagamento == null || pagamento.responsavelId() != usuarioId) {
             throw new FalhaFinanceiro(FalhaFinanceiro.Codigo.DADOS_INVALIDOS);
         }
         var cobranca = repositorio.consultarCobranca(pagamento.cobrancaId())

@@ -253,6 +253,22 @@ class MigracoesFinanceiroMysqlIT {
     }
 
     @Test
+    void recusaPagamentoComResponsavelDiferenteDoAuditor() throws Exception {
+        var contrato = salvarContrato();
+        var cobranca = new RepositorioCobrancasMysql(fonte).salvar(7,
+                mensalidade(contrato.id(), new BigDecimal("100.00")));
+        var pagamento = new Pagamento(0, cobranca.id(), LocalDate.of(2026, 12, 10),
+                new BigDecimal("35.00"), FormaPagamento.PIX, "pix-responsavel-invalido", 8);
+
+        var falha = assertThrows(FalhaFinanceiro.class,
+                () -> new RepositorioPagamentosMysql(fonte).salvar(7, pagamento));
+
+        assertEquals(FalhaFinanceiro.Codigo.DADOS_INVALIDOS, falha.codigo());
+        assertEquals(0, contar("SELECT COUNT(*) FROM pagamento"));
+        assertEquals(0, contar("SELECT COUNT(*) FROM financeiro_auditoria WHERE entidade = 'PAGAMENTO'"));
+    }
+
+    @Test
     void fluxoAutorizadoRegistraPagamentoERecusaOutroEscopo() throws Exception {
         var contrato = salvarContrato();
         var cobranca = new RepositorioCobrancasMysql(fonte).salvar(7,

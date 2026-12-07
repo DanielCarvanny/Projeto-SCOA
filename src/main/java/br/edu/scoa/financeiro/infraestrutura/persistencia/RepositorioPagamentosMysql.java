@@ -60,7 +60,7 @@ public final class RepositorioPagamentosMysql implements RepositorioPagamentos {
 
     @Override
     public Pagamento salvar(long usuarioId, Pagamento pagamento) {
-        if (usuarioId <= 0 || pagamento == null) {
+        if (usuarioId <= 0 || pagamento == null || pagamento.responsavelId() != usuarioId) {
             throw new FalhaFinanceiro(FalhaFinanceiro.Codigo.DADOS_INVALIDOS);
         }
         try (var conexao = fonte.getConnection()) {

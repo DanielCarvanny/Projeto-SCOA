@@ -62,6 +62,22 @@ class RegistrarPagamentoTest {
         assertNull(repositorio.cobrancaConsultada);
     }
 
+    @Test
+    void recusaResponsavelDiferenteDoUsuarioAutenticado() {
+        var repositorio = new RepositorioFake(Optional.of(cobranca()));
+        var acesso = new AcessoFake(true);
+        var registrar = new RegistrarPagamento(repositorio, acesso);
+        var pagamento = new Pagamento(0, 12, LocalDate.of(2026, 12, 10), new BigDecimal("35.00"),
+                FormaPagamento.PIX, "pix-123", 8);
+
+        var falha = assertThrows(FalhaFinanceiro.class, () -> registrar.executar(7, pagamento));
+
+        assertEquals(FalhaFinanceiro.Codigo.DADOS_INVALIDOS, falha.codigo());
+        assertNull(repositorio.cobrancaConsultada);
+        assertNull(acesso.pessoaConsultada);
+        assertNull(repositorio.pagamentoSalvo);
+    }
+
     private Cobranca cobranca() {
         return new Cobranca(12, 42, 5L, OrigemCobranca.MENSALIDADE, "2026-12",
                 LocalDate.of(2026, 12, 20), new BigDecimal("100.00"), new BigDecimal("100.00"),
