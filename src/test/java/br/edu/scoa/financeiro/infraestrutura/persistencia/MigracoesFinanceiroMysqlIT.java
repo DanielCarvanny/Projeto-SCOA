@@ -2,10 +2,15 @@ package br.edu.scoa.financeiro.infraestrutura.persistencia;
 
 import com.mysql.cj.jdbc.MysqlDataSource;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.AcessoFinanceiro;
+import br.edu.scoa.financeiro.aplicacao.cobrancas.AcessoGerarCobrancaMensal;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.AcessoRegistrarDocumentoCobranca;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.AcessoRegistrarPagamento;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.ConsultarCobrancas;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.ConsultarDocumentosCobranca;
+import br.edu.scoa.financeiro.aplicacao.cobrancas.GerarCobrancaMensal;
+import br.edu.scoa.financeiro.aplicacao.academico.InscricaoValidaFinanceira;
+import br.edu.scoa.financeiro.aplicacao.academico.MemoriaCargaHoraria;
+import br.edu.scoa.financeiro.aplicacao.academico.SituacaoInscricaoFinanceira;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.RegistrarPagamento;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.RegistrarDocumentoCobranca;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.RepositorioCobrancas;
@@ -500,6 +505,64 @@ class MigracoesFinanceiroMysqlIT {
         assertEquals(primeira.id(), repetida.id());
         assertEquals(1, contar("SELECT COUNT(*) FROM cobranca WHERE contrato_id = " + contrato.id()));
         assertEquals(1, contar("SELECT COUNT(*) FROM financeiro_auditoria WHERE entidade = 'COBRANCA' AND entidade_id = " + primeira.id()));
+    }
+
+    @Test
+    void reexecutaMensalidadeParcialmentePagaSemAlterarSaldo() throws Exception {
+        var contrato = salvarContrato();
+        var mensalidades = new RepositorioCobrancasMysql(fonte);
+        var primeira = mensalidades.salvar(7, mensalidade(contrato.id(), new BigDecimal("100.00")));
+        var pagamento = new Pagamento(0, primeira.id(), LocalDate.of(2026, 12, 10),
+                new BigDecimal("30.00"), FormaPagamento.PIX, "PIX-REEXECUCAO-MENSALIDADE", 7);
+
+        new RepositorioPagamentosMysql(fonte).salvar(7, pagamento);
+        var repetida = mensalidades.salvar(7, mensalidade(contrato.id(), new BigDecimal("100.00")));
+
+        assertEquals(primeira.id(), repetida.id());
+        assertEquals(0, new BigDecimal("70.00").compareTo(repetida.saldo()));
+        assertEquals(SituacaoCobranca.PARCIALMENTE_PAGA, repetida.situacao());
+        assertEquals(1, contar("SELECT COUNT(*) FROM cobranca WHERE contrato_id = " + contrato.id()));
+        assertEquals(1, contar("SELECT COUNT(*) FROM pagamento WHERE cobranca_id = " + primeira.id()));
+    }
+
+    @Test
+    void geraMensalidadePersistidaComMemoriaDeCargaEReexecutaSemDuplicar() throws Exception {
+        var contrato = salvarContrato();
+        AcessoGerarCobrancaMensal acesso = (usuarioId, pessoaId) -> usuarioId == 7 && pessoaId == 42;
+        var gerar = new GerarCobrancaMensal(new RepositorioContratosFinanceirosMysql(fonte),
+                new RepositorioCobrancasMysql(fonte), acesso);
+        var carga = new MemoriaCargaHoraria(8, java.util.List.of(new InscricaoValidaFinanceira(
+                1, 10, 2026, 104, 22, 8, SituacaoInscricaoFinanceira.ATIVA, 3)));
+
+        var primeira = gerar.executar(7, contrato.id(), java.time.YearMonth.of(2026, 12),
+                LocalDate.of(2026, 12, 20), carga);
+        var repetida = gerar.executar(7, contrato.id(), java.time.YearMonth.of(2026, 12),
+                LocalDate.of(2026, 12, 20), carga);
+
+        assertEquals(primeira.id(), repetida.id());
+        assertEquals(0, new BigDecimal("100.00").compareTo(repetida.valorLiquido()));
+        assertEquals(8, repetida.cargaHoraria());
+        assertEquals(SituacaoCobranca.ABERTA, repetida.situacao());
+        assertEquals(1, contar("SELECT COUNT(*) FROM cobranca WHERE contrato_id = " + contrato.id()
+                + " AND competencia = '2026-12' AND origem = 'MENSALIDADE'"));
+    }
+
+    @Test
+    void reexecutaMensalidadeQuitadaSemReabrirSaldo() throws Exception {
+        var contrato = salvarContrato();
+        var mensalidades = new RepositorioCobrancasMysql(fonte);
+        var primeira = mensalidades.salvar(7, mensalidade(contrato.id(), new BigDecimal("100.00")));
+        var pagamento = new Pagamento(0, primeira.id(), LocalDate.of(2026, 12, 10),
+                new BigDecimal("100.00"), FormaPagamento.PIX, "PIX-REEXECUCAO-QUITACAO", 7);
+
+        new RepositorioPagamentosMysql(fonte).salvar(7, pagamento);
+        var repetida = mensalidades.salvar(7, mensalidade(contrato.id(), new BigDecimal("100.00")));
+
+        assertEquals(primeira.id(), repetida.id());
+        assertEquals(0, BigDecimal.ZERO.compareTo(repetida.saldo()));
+        assertEquals(SituacaoCobranca.QUITADA, repetida.situacao());
+        assertEquals(1, contar("SELECT COUNT(*) FROM cobranca WHERE contrato_id = " + contrato.id()));
+        assertEquals(1, contar("SELECT COUNT(*) FROM pagamento WHERE cobranca_id = " + primeira.id()));
     }
 
     @Test

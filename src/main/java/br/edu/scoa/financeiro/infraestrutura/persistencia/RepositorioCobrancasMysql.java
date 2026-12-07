@@ -161,8 +161,6 @@ public final class RepositorioCobrancasMysql implements RepositorioCobrancas, Re
                 && atual.vencimento().equals(nova.vencimento())
                 && atual.valorBruto().compareTo(nova.valorBruto()) == 0
                 && atual.valorLiquido().compareTo(nova.valorLiquido()) == 0
-                && atual.saldo().compareTo(nova.saldo()) == 0
-                && atual.situacao() == nova.situacao()
                 && java.util.Objects.equals(atual.cargaHoraria(), nova.cargaHoraria())
                 && iguais(atual.tarifa(), nova.tarifa())
                 && java.util.Objects.equals(atual.multaId(), nova.multaId());
