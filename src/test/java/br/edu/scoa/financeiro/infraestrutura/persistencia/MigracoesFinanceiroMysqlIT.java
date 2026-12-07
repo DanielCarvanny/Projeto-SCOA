@@ -647,6 +647,33 @@ class MigracoesFinanceiroMysqlIT {
     }
 
     @Test
+    void calculaTotaisDoRelatorioComIntervalosDeVencimentoERecebimento() throws Exception {
+        var contrato = salvarContrato();
+        var mensalidades = new RepositorioCobrancasMysql(fonte);
+        var novembro = mensalidades.salvar(7, new Cobranca(0, 42, contrato.id(), OrigemCobranca.MENSALIDADE,
+                "2026-11", LocalDate.of(2026, 11, 20), new BigDecimal("100.00"),
+                new BigDecimal("100.00"), new BigDecimal("100.00"), SituacaoCobranca.ABERTA,
+                8, new BigDecimal("12.50"), null));
+        var dezembro = mensalidades.salvar(7, mensalidade(contrato.id(), new BigDecimal("200.00")));
+        var pagamentos = new RepositorioPagamentosMysql(fonte);
+        pagamentos.salvar(7, new Pagamento(0, novembro.id(), LocalDate.of(2026, 11, 30),
+                new BigDecimal("30.00"), FormaPagamento.PIX, "RELATORIO-NOV-30", 7));
+        pagamentos.salvar(7, new Pagamento(0, dezembro.id(), LocalDate.of(2026, 12, 1),
+                new BigDecimal("50.00"), FormaPagamento.PIX, "RELATORIO-DEZ-50", 7));
+        var repositorio = new RepositorioRelatorioFinanceiroMysql(fonte);
+
+        var novembroResumo = repositorio.consultar(42, LocalDate.of(2026, 11, 1),
+                LocalDate.of(2026, 11, 30), LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30));
+        var dezembroResumo = repositorio.consultar(42, LocalDate.of(2026, 12, 1),
+                LocalDate.of(2026, 12, 31), LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31));
+
+        assertEquals(0, new BigDecimal("70.00").compareTo(novembroResumo.saldoEmAberto()));
+        assertEquals(0, new BigDecimal("30.00").compareTo(novembroResumo.totalRecebido()));
+        assertEquals(0, new BigDecimal("150.00").compareTo(dezembroResumo.saldoEmAberto()));
+        assertEquals(0, new BigDecimal("50.00").compareTo(dezembroResumo.totalRecebido()));
+    }
+
+    @Test
     void recusaReexecucaoComValorDiferenteSemAlterarCobrancaExistente() throws Exception {
         var contrato = salvarContrato();
         var repositorio = new RepositorioCobrancasMysql(fonte);

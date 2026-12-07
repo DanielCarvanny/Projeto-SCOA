@@ -11,6 +11,7 @@ import br.edu.scoa.financeiro.aplicacao.cobrancas.RegistrarPagamento;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.RegistrarDocumentoCobranca;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.GerarCobrancaMensal;
 import br.edu.scoa.financeiro.aplicacao.academico.ConsultaInscricoesAcademicas;
+import br.edu.scoa.financeiro.aplicacao.relatorios.ConsultarRelatorioFinanceiro;
 import br.edu.scoa.financeiro.aplicacao.contratos.AcessoContratosFinanceiros;
 import br.edu.scoa.financeiro.aplicacao.contratos.AcessoConsultaContratoFinanceiro;
 import br.edu.scoa.financeiro.aplicacao.contratos.ConsultarContratoFinanceiro;
@@ -26,10 +27,13 @@ import br.edu.scoa.financeiro.apresentacao.contratos.ControladorContratosFinance
 import br.edu.scoa.financeiro.apresentacao.contratos.ControladorConsultaContratoFinanceiro;
 import br.edu.scoa.financeiro.apresentacao.contratos.PainelConsultaContratoFinanceiro;
 import br.edu.scoa.financeiro.apresentacao.contratos.PainelContratoFinanceiro;
+import br.edu.scoa.financeiro.apresentacao.relatorios.ControladorRelatorioFinanceiro;
+import br.edu.scoa.financeiro.apresentacao.relatorios.PainelRelatorioFinanceiro;
 import br.edu.scoa.financeiro.infraestrutura.persistencia.RepositorioCobrancasMysql;
 import br.edu.scoa.financeiro.infraestrutura.persistencia.RepositorioContratosFinanceirosMysql;
 import br.edu.scoa.financeiro.infraestrutura.persistencia.RepositorioDocumentosCobrancaMysql;
 import br.edu.scoa.financeiro.infraestrutura.persistencia.RepositorioPagamentosMysql;
+import br.edu.scoa.financeiro.infraestrutura.persistencia.RepositorioRelatorioFinanceiroMysql;
 import javax.sql.DataSource;
 
 public final class FabricaPainelFinanceiro {
@@ -93,5 +97,12 @@ public final class FabricaPainelFinanceiro {
         var gerar = new GerarCobrancaMensal(contratos, mensalidades, acesso, inscricoes);
         var controlador = new ControladorGerarCobrancaMensal(gerar, usuarioId);
         return new PainelGerarCobrancaMensal(controlador);
+    }
+
+    public PainelRelatorioFinanceiro criarRelatorioFinanceiro(long usuarioId) {
+        var repositorio = new RepositorioRelatorioFinanceiroMysql(fonte);
+        var consultar = new ConsultarRelatorioFinanceiro(repositorio, acessoCobrancas);
+        var controlador = new ControladorRelatorioFinanceiro(consultar, usuarioId);
+        return new PainelRelatorioFinanceiro(controlador);
     }
 }

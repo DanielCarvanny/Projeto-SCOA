@@ -10,6 +10,7 @@ import br.edu.scoa.financeiro.apresentacao.cobrancas.PainelPagamentos;
 import br.edu.scoa.financeiro.apresentacao.cobrancas.PainelGerarCobrancaMensal;
 import br.edu.scoa.financeiro.apresentacao.contratos.PainelConsultaContratoFinanceiro;
 import br.edu.scoa.financeiro.apresentacao.contratos.PainelContratoFinanceiro;
+import br.edu.scoa.financeiro.apresentacao.relatorios.PainelRelatorioFinanceiro;
 import com.mysql.cj.jdbc.MysqlDataSource;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -33,5 +34,6 @@ class FabricaPainelFinanceiroTest {
         assertInstanceOf(PainelPagamentos.class, fabrica.criarRegistroPagamento(7, acessoPagamentos));
         assertInstanceOf(PainelGerarCobrancaMensal.class,
                 fabrica.criarGeracaoMensal(7, acessoGeracao, inscricoes));
+        assertInstanceOf(PainelRelatorioFinanceiro.class, fabrica.criarRelatorioFinanceiro(7));
     }
 }
