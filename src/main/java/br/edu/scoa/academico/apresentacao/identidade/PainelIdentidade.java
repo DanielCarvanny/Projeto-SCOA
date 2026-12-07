@@ -17,7 +17,7 @@ public final class PainelIdentidade extends JPanel {
     private final BiFunction<Sessao,br.edu.scoa.academico.aplicacao.curriculo.TipoCatalogo,JComponent> abrirCatalogo;
     private final Function<Sessao,JComponent> abrirMatrizes,abrirPeriodos,abrirTurmas,abrirDocumentos,abrirAvaliacoes,abrirAuditoriaDiario,abrirBoletim;
     private BiFunction<Sessao,Conta,JComponent> abrirFinanceiro;
-    private Function<Sessao,JComponent> painelRematricula, abrirAlmoxarifado, abrirAdministrativo;
+    private Function<Sessao,JComponent> painelRematricula, abrirAlmoxarifado, abrirAdministrativo, abrirBiblioteca;
     private final CardLayout navegacao=new CardLayout();
     private final JPanel paginas=new JPanel(navegacao);
     private final JLabel estado=new JLabel("Pronto."), resumoConta=new JLabel();
@@ -180,6 +180,7 @@ public final class PainelIdentidade extends JPanel {
                 }
                 if(abrirAlmoxarifado!=null)botao(menu,"almoxarifado","Almoxarifado",()->abrirModulo(abrirAlmoxarifado));
                 if(abrirAdministrativo!=null)botao(menu,"administrativo","Administrativo",()->abrirModulo(abrirAdministrativo));
+                if(abrirBiblioteca!=null)botao(menu,"biblioteca","Biblioteca",()->abrirModulo(abrirBiblioteca));
             }
             if(c.perfil()==Perfil.PROFESSOR&&abrirAvaliacoes!=null)botao(menu,"avaliacoes","Minhas turmas, avaliações e notas",this::abrirAvaliacoes);
             if(c.perfil()==Perfil.ALUNO&&abrirDocumentos!=null)botao(menu,"documentos","Meus documentos acadêmicos",this::abrirDocumentos);
@@ -264,6 +265,9 @@ public final class PainelIdentidade extends JPanel {
     }
     void configurarModulosExternos(Function<Sessao,JComponent> almoxarifado, Function<Sessao,JComponent> administrativo){
         this.abrirAlmoxarifado=almoxarifado;this.abrirAdministrativo=administrativo;
+    }
+        void configurarBiblioteca(Function<Sessao,JComponent> biblioteca){
+        this.abrirBiblioteca=biblioteca;
     }
     void configurarRematricula(Function<Sessao,JComponent> painel){
         this.painelRematricula=painel;

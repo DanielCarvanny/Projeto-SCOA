@@ -2,6 +2,7 @@ package br.edu.scoa.biblioteca.infraestrutura.persistencia;
 import br.edu.scoa.biblioteca.dominio.acervo.Autor;
 import br.edu.scoa.biblioteca.dominio.acervo.Exemplar;
 import br.edu.scoa.biblioteca.dominio.acervo.Obra;
+import br.edu.scoa.biblioteca.dominio.circulacao.Atendimento;
 import br.edu.scoa.biblioteca.dominio.circulacao.Aviso;
 import br.edu.scoa.biblioteca.dominio.circulacao.Emprestimo;
 import br.edu.scoa.biblioteca.dominio.circulacao.Multa;
@@ -37,6 +38,7 @@ class MigracoesBibliotecaMysqlIT {
     @BeforeEach
     void limparDados() throws Exception {
         try (var conexao = fonte.getConnection(); var comando = conexao.createStatement()) {
+            comando.executeUpdate("DELETE FROM atendimento");
             comando.executeUpdate("DELETE FROM aviso");
             comando.executeUpdate("DELETE FROM renovacao");
             comando.executeUpdate("DELETE FROM multa");
@@ -52,9 +54,9 @@ class MigracoesBibliotecaMysqlIT {
     void instalaTabelasEReexecutaSemAlteracoes() throws Exception {
         assertEquals(0, MigracoesBiblioteca.configurar(fonte).migrate().migrationsExecuted);
         try (var conexao = fonte.getConnection(); var consulta = conexao.createStatement();
-             var resultado = consulta.executeQuery("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('obra', 'autor', 'autor_obra', 'exemplar', 'emprestimo', 'reserva', 'multa', 'renovacao', 'aviso')")) {
+             var resultado = consulta.executeQuery("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('obra', 'autor', 'autor_obra', 'exemplar', 'emprestimo', 'reserva', 'multa', 'renovacao', 'aviso', 'atendimento')")) {
             resultado.next();
-            assertEquals(9, resultado.getInt(1));
+            assertEquals(10, resultado.getInt(1));
         }
     }
     @Test
@@ -88,5 +90,17 @@ class MigracoesBibliotecaMysqlIT {
             () -> assertEquals(1, repositorioAutores.listarPorObra(obra.id()).size()),
             () -> assertEquals("Martin Fowler", repositorioAutores.listarPorObra(obra.id()).get(0).nome()),
             () -> assertEquals("ATIVA", new RepositorioReservasMysql(fonte).consultar(reserva.id()).orElseThrow().status()));
+    }
+    @Test
+    void persisteAtendimentoDoEmprestimo() {
+        Obra obra = new RepositorioObrasMysql(fonte).cadastrar(3003, "Domain Driven Design", 2003);
+        Exemplar exemplar = new RepositorioExemplaresMysql(fonte).cadastrar("TOMBO-3", obra.id());
+        Emprestimo emprestimo = new RepositorioEmprestimosMysql(fonte).registrar(exemplar.id(), 42L, LocalDate.of(2026, 1, 10), LocalDate.of(2026, 1, 24));
+        var repositorioAtendimentos = new RepositorioAtendimentosMysql(fonte);
+        Atendimento atendimento = repositorioAtendimentos.registrar(emprestimo.id(), 1L, LocalDate.of(2026, 1, 10));
+        assertAll(
+            () -> assertTrue(atendimento.id() > 0),
+            () -> assertEquals(1L, repositorioAtendimentos.consultar(atendimento.id()).orElseThrow().atendenteId()),
+            () -> assertEquals(1, repositorioAtendimentos.listarPorEmprestimo(emprestimo.id()).size()));
     }
 }
