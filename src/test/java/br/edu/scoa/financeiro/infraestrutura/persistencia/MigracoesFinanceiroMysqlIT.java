@@ -4,6 +4,7 @@ import com.mysql.cj.jdbc.MysqlDataSource;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.AcessoFinanceiro;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.AcessoRegistrarPagamento;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.ConsultarCobrancas;
+import br.edu.scoa.financeiro.aplicacao.cobrancas.ConsultarDocumentosCobranca;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.RegistrarPagamento;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.RepositorioCobrancas;
 import br.edu.scoa.financeiro.aplicacao.contratos.AcessoContratosFinanceiros;
@@ -153,6 +154,27 @@ class MigracoesFinanceiroMysqlIT {
 
         assertEquals(FalhaFinanceiro.Codigo.INDISPONIVEL, falha.codigo());
         assertEquals(0, contar("SELECT COUNT(*) FROM documento_cobranca"));
+    }
+
+    @Test
+    void consultaDocumentosComAutorizacaoERepositorioMysql() throws Exception {
+        var contrato = salvarContrato();
+        var cobranca = new RepositorioCobrancasMysql(fonte).salvar(7,
+                mensalidade(contrato.id(), new BigDecimal("100.00")));
+        var documentos = new RepositorioDocumentosCobrancaMysql(fonte);
+        documentos.salvar(7, new DocumentoCobranca(0, cobranca.id(), "DEMO-CONSULTA-MYSQL",
+                LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 20),
+                new BigDecimal("100.00"), NaturezaDocumento.DEMONSTRATIVO));
+        var cobrancas = new RepositorioCobrancasMysql(fonte);
+        AcessoFinanceiro acesso = (usuarioId, pessoaId) -> usuarioId == 7 && pessoaId == 42;
+        var consultar = new ConsultarDocumentosCobranca(cobrancas, documentos, acesso);
+
+        var resultado = consultar.executar(7, cobranca.id());
+        var falha = assertThrows(FalhaFinanceiro.class, () -> consultar.executar(8, cobranca.id()));
+
+        assertEquals(1, resultado.size());
+        assertEquals("DEMO-CONSULTA-MYSQL", resultado.getFirst().codigoBarras());
+        assertEquals(FalhaFinanceiro.Codigo.NAO_AUTORIZADO, falha.codigo());
     }
 
     @Test

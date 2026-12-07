@@ -1,6 +1,7 @@
 package br.edu.scoa.financeiro.infraestrutura.persistencia;
 
 import br.edu.scoa.financeiro.aplicacao.cobrancas.RepositorioCobrancas;
+import br.edu.scoa.financeiro.aplicacao.cobrancas.RepositorioCobrancaPorId;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.RepositorioMensalidades;
 import br.edu.scoa.financeiro.dominio.Cobranca;
 import br.edu.scoa.financeiro.dominio.FalhaFinanceiro;
@@ -14,7 +15,8 @@ import java.util.List;
 import java.util.Optional;
 import javax.sql.DataSource;
 
-public final class RepositorioCobrancasMysql implements RepositorioCobrancas, RepositorioMensalidades {
+public final class RepositorioCobrancasMysql implements RepositorioCobrancas, RepositorioMensalidades,
+        RepositorioCobrancaPorId {
     private final DataSource fonte;
 
     public RepositorioCobrancasMysql(DataSource fonte) {
@@ -38,6 +40,23 @@ public final class RepositorioCobrancasMysql implements RepositorioCobrancas, Re
             }
         } catch (SQLException e) {
             throw new FalhaFinanceiro(FalhaFinanceiro.Codigo.INDISPONIVEL, "consulta de cobrancas indisponivel");
+        }
+    }
+
+    @Override
+    public Optional<Cobranca> consultar(long cobrancaId) {
+        if (cobrancaId <= 0) {
+            throw new FalhaFinanceiro(FalhaFinanceiro.Codigo.DADOS_INVALIDOS);
+        }
+        String sql = "SELECT id, pessoa_id, contrato_id, multa_id, origem, competencia, data_vencimento, valor_bruto, valor_liquido, saldo, situacao, carga_horaria, tarifa FROM cobranca WHERE id = ?";
+        try (var conexao = fonte.getConnection(); var comando = conexao.prepareStatement(sql)) {
+            comando.setLong(1, cobrancaId);
+            try (var resultado = comando.executeQuery()) {
+                return resultado.next() ? Optional.of(mapear(resultado)) : Optional.empty();
+            }
+        } catch (SQLException erro) {
+            throw new FalhaFinanceiro(FalhaFinanceiro.Codigo.INDISPONIVEL,
+                    "consulta de cobranca indisponivel");
         }
     }
 

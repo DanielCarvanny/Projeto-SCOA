@@ -3,6 +3,7 @@ package br.edu.scoa.financeiro.apresentacao;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.AcessoFinanceiro;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.AcessoRegistrarPagamento;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.ConsultarCobrancas;
+import br.edu.scoa.financeiro.aplicacao.cobrancas.ConsultarDocumentosCobranca;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.ConsultarPagamentos;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.RegistrarPagamento;
 import br.edu.scoa.financeiro.aplicacao.contratos.AcessoContratosFinanceiros;
@@ -18,6 +19,7 @@ import br.edu.scoa.financeiro.apresentacao.contratos.PainelConsultaContratoFinan
 import br.edu.scoa.financeiro.apresentacao.contratos.PainelContratoFinanceiro;
 import br.edu.scoa.financeiro.infraestrutura.persistencia.RepositorioCobrancasMysql;
 import br.edu.scoa.financeiro.infraestrutura.persistencia.RepositorioContratosFinanceirosMysql;
+import br.edu.scoa.financeiro.infraestrutura.persistencia.RepositorioDocumentosCobrancaMysql;
 import br.edu.scoa.financeiro.infraestrutura.persistencia.RepositorioPagamentosMysql;
 import javax.sql.DataSource;
 
@@ -38,7 +40,10 @@ public final class FabricaPainelFinanceiro {
         var consultar = new ConsultarCobrancas(repositorio, acessoCobrancas);
         var repositorioPagamentos = new RepositorioPagamentosMysql(fonte);
         var consultarPagamentos = new ConsultarPagamentos(repositorioPagamentos, acessoCobrancas);
-        return new PainelCobrancas(consultar, consultarPagamentos, usuarioId, pessoaId);
+        var repositorioDocumentos = new RepositorioDocumentosCobrancaMysql(fonte);
+        var consultarDocumentos = new ConsultarDocumentosCobranca(repositorio, repositorioDocumentos,
+                acessoCobrancas);
+        return new PainelCobrancas(consultar, consultarPagamentos, consultarDocumentos, usuarioId, pessoaId);
     }
 
     public PainelContratoFinanceiro criarCadastroContrato(long usuarioId) {
