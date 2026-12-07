@@ -77,11 +77,19 @@ class RegistrarBeneficioTest {
                 return Optional.ofNullable(contrato);
             }
         };
-        RepositorioBeneficiosFinanceiros beneficios = (usuarioId, operacaoId, novo) -> {
-            dados.salvamentos++;
-            dados.usuarioSalvo = usuarioId;
-            dados.operacaoSalva = operacaoId;
-            return novo;
+        RepositorioBeneficiosFinanceiros beneficios = new RepositorioBeneficiosFinanceiros() {
+            @Override
+            public Beneficio salvar(long usuarioId, String operacaoId, Beneficio novo) {
+                dados.salvamentos++;
+                dados.usuarioSalvo = usuarioId;
+                dados.operacaoSalva = operacaoId;
+                return novo;
+            }
+
+            @Override
+            public java.util.List<Beneficio> consultarPorContrato(long contratoId) {
+                return java.util.List.of();
+            }
         };
         AcessoBeneficiosFinanceiros acesso = (usuarioId, pessoaId) -> {
             dados.checarPermissao++;

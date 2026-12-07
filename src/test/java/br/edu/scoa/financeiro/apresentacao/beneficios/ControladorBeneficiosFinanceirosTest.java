@@ -2,6 +2,7 @@ package br.edu.scoa.financeiro.apresentacao.beneficios;
 
 import br.edu.scoa.financeiro.aplicacao.beneficios.AcessoBeneficiosFinanceiros;
 import br.edu.scoa.financeiro.aplicacao.beneficios.RegistrarBeneficio;
+import br.edu.scoa.financeiro.aplicacao.beneficios.ConsultarBeneficiosFinanceiros;
 import br.edu.scoa.financeiro.aplicacao.beneficios.RepositorioBeneficiosFinanceiros;
 import br.edu.scoa.financeiro.aplicacao.contratos.RepositorioContratosFinanceiros;
 import br.edu.scoa.financeiro.dominio.Beneficio;
@@ -38,6 +39,15 @@ class ControladorBeneficiosFinanceirosTest {
         assertEquals(FalhaFinanceiro.Codigo.DADOS_INVALIDOS, falha.codigo());
     }
 
+    @Test
+    void validaContratoAntesDeConsultarBeneficios() {
+        var controlador = controlador();
+
+        var falha = assertThrows(FalhaFinanceiro.class, () -> controlador.consultar("x"));
+
+        assertEquals(FalhaFinanceiro.Codigo.DADOS_INVALIDOS, falha.codigo());
+    }
+
     private ControladorBeneficiosFinanceiros controlador() {
         var contrato = new ContratoFinanceiro(15, 42, null, LocalDate.of(2026, 1, 1), null, true,
                 ModalidadeCobranca.fixa(new BigDecimal("250.00"), null));
@@ -52,9 +62,20 @@ class ControladorBeneficiosFinanceirosTest {
                 return Optional.of(contrato);
             }
         };
-        RepositorioBeneficiosFinanceiros beneficios = (usuarioId, operacaoId, novo) -> novo;
+        RepositorioBeneficiosFinanceiros beneficios = new RepositorioBeneficiosFinanceiros() {
+            @Override
+            public Beneficio salvar(long usuarioId, String operacaoId, Beneficio novo) {
+                return novo;
+            }
+
+            @Override
+            public java.util.List<Beneficio> consultarPorContrato(long contratoId) {
+                return java.util.List.of();
+            }
+        };
         AcessoBeneficiosFinanceiros acesso = (usuarioId, pessoaId) -> true;
         var registrar = new RegistrarBeneficio(contratos, beneficios, acesso);
-        return new ControladorBeneficiosFinanceiros(registrar, 7);
+        var consultar = new ConsultarBeneficiosFinanceiros(contratos, beneficios, acesso);
+        return new ControladorBeneficiosFinanceiros(registrar, consultar, 7);
     }
 }

@@ -777,6 +777,26 @@ class MigracoesFinanceiroMysqlIT {
     }
 
     @Test
+    void listaBeneficiosDoContratoPorInicioMaisRecente() throws Exception {
+        var contrato = salvarContrato();
+        var repositorio = new RepositorioBeneficiosFinanceirosMysql(fonte);
+        var anterior = new Beneficio(0, contrato.id(), TipoBeneficio.BOLSA_PROUNI, "Bolsa antiga",
+                new BigDecimal("30.00"), LocalDate.of(2026, 1, 1), LocalDate.of(2026, 6, 30),
+                null, "ProUni", null, "ProUni", null, false);
+        var atual = new Beneficio(0, contrato.id(), TipoBeneficio.BOLSA_INSTITUCIONAL, "Bolsa atual",
+                new BigDecimal("40.00"), LocalDate.of(2026, 7, 1), LocalDate.of(2026, 12, 31),
+                "Renda familiar", null, null, null, null, true);
+        repositorio.salvar(7, "BEN-LISTA-001", anterior);
+        repositorio.salvar(7, "BEN-LISTA-002", atual);
+
+        var lista = repositorio.consultarPorContrato(contrato.id());
+
+        assertEquals(2, lista.size());
+        assertEquals("Bolsa atual", lista.getFirst().descricao());
+        assertEquals("Bolsa antiga", lista.getLast().descricao());
+    }
+
+    @Test
     void conflitoQuandoChaveDeBeneficioReutilizadaComOutrosDados() throws Exception {
         var contrato = salvarContrato();
         var repositorio = new RepositorioBeneficiosFinanceirosMysql(fonte);

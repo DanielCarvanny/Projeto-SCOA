@@ -7,6 +7,7 @@ import java.awt.Component;
 import java.awt.BorderLayout;
 import java.awt.GridLayout;
 import java.util.UUID;
+import java.util.List;
 import java.util.concurrent.ExecutionException;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -15,6 +16,8 @@ import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SwingWorker;
 import javax.swing.DefaultListCellRenderer;
@@ -36,6 +39,8 @@ public final class PainelBeneficiosFinanceiros extends JPanel {
     private final JButton registrar = new JButton("Registrar benefício");
     private final JLabel estado = new JLabel("Informe o benefício e sua vigência.");
     private String operacaoId = UUID.randomUUID().toString();
+    private final JButton consultar = new JButton("Consultar beneficios do contrato");
+    private final JTextArea lista = new JTextArea(8, 40);
 
     public PainelBeneficiosFinanceiros(ControladorBeneficiosFinanceiros controlador) {
         this.controlador = java.util.Objects.requireNonNull(controlador);
@@ -67,15 +72,25 @@ public final class PainelBeneficiosFinanceiros extends JPanel {
         campos.add(new JLabel("Situação"));
         adimplente.setName("adimplenteBeneficio");
         campos.add(adimplente);
-        add(campos, BorderLayout.CENTER);
+        var corpo = new JPanel(new BorderLayout(8, 8));
+        corpo.add(campos, BorderLayout.NORTH);
+        lista.setName("listaBeneficios");
+        lista.setEditable(false);
+        corpo.add(new JScrollPane(lista), BorderLayout.CENTER);
+        add(corpo, BorderLayout.CENTER);
 
         var rodape = new JPanel(new BorderLayout(8, 8));
         registrar.setName("registrarBeneficio");
+        consultar.setName("consultarBeneficios");
         estado.setName("estadoBeneficio");
-        rodape.add(registrar, BorderLayout.WEST);
+        var botoes = new JPanel(new GridLayout(1, 2, 8, 8));
+        botoes.add(registrar);
+        botoes.add(consultar);
+        rodape.add(botoes, BorderLayout.WEST);
         rodape.add(estado, BorderLayout.CENTER);
         add(rodape, BorderLayout.SOUTH);
         registrar.addActionListener(evento -> registrar());
+        consultar.addActionListener(evento -> consultar());
     }
 
     private void campo(JPanel painel, String titulo, JTextField campo, String nome) {
@@ -129,6 +144,68 @@ public final class PainelBeneficiosFinanceiros extends JPanel {
                 }
             }
         }.execute();
+    }
+
+    private void consultar() {
+        consultar.setEnabled(false);
+        estado.setText("Consultando benefícios...");
+        var contratoTexto = contratoId.getText();
+        new SwingWorker<List<Beneficio>, Void>() {
+            @Override
+            protected List<Beneficio> doInBackground() {
+                return controlador.consultar(contratoTexto);
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    mostrar(get());
+                } catch (InterruptedException erro) {
+                    Thread.currentThread().interrupt();
+                    estado.setText("Consulta interrompida. Tente novamente.");
+                } catch (ExecutionException erro) {
+                    estado.setText(mensagemConsulta(erro.getCause()));
+                } finally {
+                    consultar.setEnabled(true);
+                }
+            }
+        }.execute();
+    }
+
+    private void mostrar(List<Beneficio> beneficios) {
+        if (beneficios.isEmpty()) {
+            lista.setText("Nenhum benefício cadastrado para este contrato.");
+            estado.setText("Consulta concluída.");
+            return;
+        }
+        var texto = new StringBuilder();
+        for (var beneficio : beneficios) {
+            if (texto.length() > 0) texto.append("\n\n");
+            texto.append(nomeTipo(beneficio.tipo())).append(" | ").append(beneficio.descricao())
+                    .append(" | ").append(beneficio.percentual()).append("% | ")
+                    .append(beneficio.inicio()).append(" a ").append(beneficio.fim());
+            if (beneficio.programa() != null) texto.append(" | Programa: ").append(beneficio.programa());
+            if (beneficio.fonte() != null) texto.append(" | Fonte: ").append(beneficio.fonte());
+            if (beneficio.agente() != null) texto.append(" | Agente: ").append(beneficio.agente());
+            if (beneficio.categoria() != null) texto.append(" | Categoria: ").append(beneficio.categoria());
+            if (beneficio.taxaJuros() != null) texto.append(" | Juros: ").append(beneficio.taxaJuros()).append("%");
+            texto.append(" | Adimplente: ").append(beneficio.adimplente() ? "Sim" : "Não");
+        }
+        lista.setText(texto.toString());
+        estado.setText(beneficios.size() + " benefício(s) encontrado(s).");
+    }
+
+    private String mensagemConsulta(Throwable erro) {
+        if (erro instanceof FalhaFinanceiro falha) {
+            return switch (falha.codigo()) {
+                case NAO_AUTORIZADO -> "Sem permissão para consultar os benefícios deste contrato.";
+                case NAO_ENCONTRADO -> "Contrato financeiro não encontrado.";
+                case DADOS_INVALIDOS -> "Informe um contrato válido.";
+                case INDISPONIVEL -> "Serviço indisponível. Tente novamente.";
+                default -> "Não foi possível consultar os benefícios.";
+            };
+        }
+        return "Não foi possível consultar os benefícios.";
     }
 
     private String mensagem(Throwable erro) {

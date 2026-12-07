@@ -2,6 +2,7 @@ package br.edu.scoa.financeiro.apresentacao.beneficios;
 
 import br.edu.scoa.financeiro.aplicacao.beneficios.AcessoBeneficiosFinanceiros;
 import br.edu.scoa.financeiro.aplicacao.beneficios.RegistrarBeneficio;
+import br.edu.scoa.financeiro.aplicacao.beneficios.ConsultarBeneficiosFinanceiros;
 import br.edu.scoa.financeiro.aplicacao.beneficios.RepositorioBeneficiosFinanceiros;
 import br.edu.scoa.financeiro.aplicacao.contratos.RepositorioContratosFinanceiros;
 import br.edu.scoa.financeiro.dominio.ContratoFinanceiro;
@@ -12,6 +13,7 @@ import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JTextField;
+import javax.swing.JTextArea;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -29,10 +31,22 @@ class PainelBeneficiosFinanceirosTest {
                 return Optional.empty();
             }
         };
-        RepositorioBeneficiosFinanceiros beneficios = (usuarioId, operacaoId, beneficio) -> beneficio;
+        RepositorioBeneficiosFinanceiros beneficios = new RepositorioBeneficiosFinanceiros() {
+            @Override
+            public br.edu.scoa.financeiro.dominio.Beneficio salvar(long usuarioId, String operacaoId,
+                    br.edu.scoa.financeiro.dominio.Beneficio beneficio) {
+                return beneficio;
+            }
+
+            @Override
+            public java.util.List<br.edu.scoa.financeiro.dominio.Beneficio> consultarPorContrato(long contratoId) {
+                return java.util.List.of();
+            }
+        };
         AcessoBeneficiosFinanceiros acesso = (usuarioId, pessoaId) -> true;
         var caso = new RegistrarBeneficio(contratos, beneficios, acesso);
-        var painel = new PainelBeneficiosFinanceiros(new ControladorBeneficiosFinanceiros(caso, 7));
+        var consultar = new ConsultarBeneficiosFinanceiros(contratos, beneficios, acesso);
+        var painel = new PainelBeneficiosFinanceiros(new ControladorBeneficiosFinanceiros(caso, consultar, 7));
 
         assertNotNull(buscar(painel, "contratoBeneficio", JTextField.class));
         assertNotNull(buscar(painel, "tipoBeneficio", JComboBox.class));
@@ -47,6 +61,8 @@ class PainelBeneficiosFinanceirosTest {
         assertNotNull(buscar(painel, "agenteBeneficio", JTextField.class));
         assertNotNull(buscar(painel, "adimplenteBeneficio", JCheckBox.class));
         assertNotNull(buscar(painel, "registrarBeneficio", JButton.class));
+        assertNotNull(buscar(painel, "consultarBeneficios", JButton.class));
+        assertNotNull(buscar(painel, "listaBeneficios", JTextArea.class));
     }
 
     private <T extends Component> T buscar(Container painel, String nome, Class<T> tipo) {

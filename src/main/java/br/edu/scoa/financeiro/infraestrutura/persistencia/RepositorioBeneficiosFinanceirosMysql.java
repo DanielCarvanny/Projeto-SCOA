@@ -6,6 +6,8 @@ import br.edu.scoa.financeiro.dominio.FalhaFinanceiro;
 import br.edu.scoa.financeiro.dominio.TipoBeneficio;
 import java.sql.SQLException;
 import java.sql.Types;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import javax.sql.DataSource;
 
@@ -67,6 +69,25 @@ public final class RepositorioBeneficiosFinanceirosMysql implements RepositorioB
             }
             throw new FalhaFinanceiro(FalhaFinanceiro.Codigo.INDISPONIVEL,
                     "nao foi possivel registrar o beneficio financeiro");
+        }
+    }
+
+    @Override
+    public List<Beneficio> consultarPorContrato(long contratoId) {
+        if (contratoId <= 0) {
+            throw new FalhaFinanceiro(FalhaFinanceiro.Codigo.DADOS_INVALIDOS);
+        }
+        String sql = "SELECT id, contrato_id, tipo, descricao, percentual, data_inicio, data_fim, categoria, fonte, taxa_juros, programa, agente, adimplente FROM beneficio_financeiro WHERE contrato_id = ? ORDER BY data_inicio DESC, id DESC";
+        try (var conexao = fonte.getConnection(); var comando = conexao.prepareStatement(sql)) {
+            comando.setLong(1, contratoId);
+            try (var resultado = comando.executeQuery()) {
+                var lista = new ArrayList<Beneficio>();
+                while (resultado.next()) lista.add(mapear(resultado));
+                return List.copyOf(lista);
+            }
+        } catch (SQLException erro) {
+            throw new FalhaFinanceiro(FalhaFinanceiro.Codigo.INDISPONIVEL,
+                    "nao foi possivel consultar os beneficios financeiros");
         }
     }
 

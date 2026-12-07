@@ -13,6 +13,7 @@ import br.edu.scoa.financeiro.aplicacao.cobrancas.GerarCobrancaMensal;
 import br.edu.scoa.financeiro.aplicacao.academico.ConsultaInscricoesAcademicas;
 import br.edu.scoa.financeiro.aplicacao.beneficios.AcessoBeneficiosFinanceiros;
 import br.edu.scoa.financeiro.aplicacao.beneficios.RegistrarBeneficio;
+import br.edu.scoa.financeiro.aplicacao.beneficios.ConsultarBeneficiosFinanceiros;
 import br.edu.scoa.financeiro.aplicacao.relatorios.ConsultarRelatorioFinanceiro;
 import br.edu.scoa.financeiro.aplicacao.contratos.AcessoContratosFinanceiros;
 import br.edu.scoa.financeiro.aplicacao.contratos.AcessoConsultaContratoFinanceiro;
@@ -116,7 +117,8 @@ public final class FabricaPainelFinanceiro {
         var contratos = new RepositorioContratosFinanceirosMysql(fonte);
         var beneficios = new RepositorioBeneficiosFinanceirosMysql(fonte);
         var registrar = new RegistrarBeneficio(contratos, beneficios, acesso);
-        var controlador = new ControladorBeneficiosFinanceiros(registrar, usuarioId);
+        var consultar = new ConsultarBeneficiosFinanceiros(contratos, beneficios, acesso);
+        var controlador = new ControladorBeneficiosFinanceiros(registrar, consultar, usuarioId);
         return new PainelBeneficiosFinanceiros(controlador);
     }
 }
