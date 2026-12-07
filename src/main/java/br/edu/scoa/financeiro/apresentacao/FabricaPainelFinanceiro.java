@@ -1,0 +1,65 @@
+package br.edu.scoa.financeiro.apresentacao;
+
+import br.edu.scoa.financeiro.aplicacao.cobrancas.AcessoFinanceiro;
+import br.edu.scoa.financeiro.aplicacao.cobrancas.AcessoRegistrarPagamento;
+import br.edu.scoa.financeiro.aplicacao.cobrancas.ConsultarCobrancas;
+import br.edu.scoa.financeiro.aplicacao.cobrancas.ConsultarPagamentos;
+import br.edu.scoa.financeiro.aplicacao.cobrancas.RegistrarPagamento;
+import br.edu.scoa.financeiro.aplicacao.contratos.AcessoContratosFinanceiros;
+import br.edu.scoa.financeiro.aplicacao.contratos.AcessoConsultaContratoFinanceiro;
+import br.edu.scoa.financeiro.aplicacao.contratos.ConsultarContratoFinanceiro;
+import br.edu.scoa.financeiro.aplicacao.contratos.RegistrarContratoFinanceiro;
+import br.edu.scoa.financeiro.apresentacao.cobrancas.PainelCobrancas;
+import br.edu.scoa.financeiro.apresentacao.cobrancas.ControladorPagamentos;
+import br.edu.scoa.financeiro.apresentacao.cobrancas.PainelPagamentos;
+import br.edu.scoa.financeiro.apresentacao.contratos.ControladorContratosFinanceiros;
+import br.edu.scoa.financeiro.apresentacao.contratos.ControladorConsultaContratoFinanceiro;
+import br.edu.scoa.financeiro.apresentacao.contratos.PainelConsultaContratoFinanceiro;
+import br.edu.scoa.financeiro.apresentacao.contratos.PainelContratoFinanceiro;
+import br.edu.scoa.financeiro.infraestrutura.persistencia.RepositorioCobrancasMysql;
+import br.edu.scoa.financeiro.infraestrutura.persistencia.RepositorioContratosFinanceirosMysql;
+import br.edu.scoa.financeiro.infraestrutura.persistencia.RepositorioPagamentosMysql;
+import javax.sql.DataSource;
+
+public final class FabricaPainelFinanceiro {
+    private final DataSource fonte;
+    private final AcessoFinanceiro acessoCobrancas;
+    private final AcessoContratosFinanceiros acessoContratos;
+
+    public FabricaPainelFinanceiro(DataSource fonte, AcessoFinanceiro acessoCobrancas,
+            AcessoContratosFinanceiros acessoContratos) {
+        this.fonte = java.util.Objects.requireNonNull(fonte);
+        this.acessoCobrancas = java.util.Objects.requireNonNull(acessoCobrancas);
+        this.acessoContratos = java.util.Objects.requireNonNull(acessoContratos);
+    }
+
+    public PainelCobrancas criarConsultaCobrancas(long usuarioId, long pessoaId) {
+        var repositorio = new RepositorioCobrancasMysql(fonte);
+        var consultar = new ConsultarCobrancas(repositorio, acessoCobrancas);
+        var repositorioPagamentos = new RepositorioPagamentosMysql(fonte);
+        var consultarPagamentos = new ConsultarPagamentos(repositorioPagamentos, acessoCobrancas);
+        return new PainelCobrancas(consultar, consultarPagamentos, usuarioId, pessoaId);
+    }
+
+    public PainelContratoFinanceiro criarCadastroContrato(long usuarioId) {
+        var repositorio = new RepositorioContratosFinanceirosMysql(fonte);
+        var registrar = new RegistrarContratoFinanceiro(acessoContratos, repositorio);
+        var controlador = new ControladorContratosFinanceiros(registrar, usuarioId);
+        return new PainelContratoFinanceiro(controlador);
+    }
+
+    public PainelConsultaContratoFinanceiro criarConsultaContrato(long usuarioId,
+            AcessoConsultaContratoFinanceiro acesso) {
+        var repositorio = new RepositorioContratosFinanceirosMysql(fonte);
+        var caso = new ConsultarContratoFinanceiro(repositorio, acesso);
+        var controlador = new ControladorConsultaContratoFinanceiro(caso, usuarioId);
+        return new PainelConsultaContratoFinanceiro(controlador);
+    }
+
+    public PainelPagamentos criarRegistroPagamento(long usuarioId, AcessoRegistrarPagamento acesso) {
+        var repositorio = new RepositorioPagamentosMysql(fonte);
+        var registrar = new RegistrarPagamento(repositorio, acesso);
+        var controlador = new ControladorPagamentos(registrar, usuarioId);
+        return new PainelPagamentos(controlador);
+    }
+}
