@@ -62,3 +62,5 @@ docker compose up -d --wait mysql
 `Migrar` aplica, na mesma conexão configurada, as migrações versionadas e independentes de Identidade, Acadêmico, Almoxarifado e Administrativo. Cada módulo mantém seu próprio histórico Flyway; o BAS-01 não cria tabelas de domínio dos módulos D.
 
 Inicializar é executado uma única vez, em terminal interativo, para definir suas credenciais. Não existe senha inicial fixa. DemonstracaoAlunos continua sendo a demonstração separada em memória. Os testes manuais foram reportados como funcionando por Dan; a revisão do pacote está em [REVISÃO DO PACOTE ACA-01](documentos/academico/REVISAO_PACOTE_ACA01.md). Não houve publicação.
+
+Para redefinir a senha esquecida de um coordenador ativo em ambiente local, execute `.executar-academico.ps1 -Acao RedefinirSenha` em terminal interativo. O comando exige acesso ao `.env` e ao banco, pede o login e solicita confirmação digitando `REDEFINIR`; a nova senha é informada duas vezes sem aparecer na tela. A troca usa PBKDF2, limpa bloqueio por tentativas, invalida sessões existentes e grava auditoria. Não redefina credenciais diretamente por SQL.

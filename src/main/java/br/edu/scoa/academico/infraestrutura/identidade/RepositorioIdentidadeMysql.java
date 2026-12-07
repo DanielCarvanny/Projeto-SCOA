@@ -101,6 +101,24 @@ public final class RepositorioIdentidadeMysql implements RepositorioIdentidade {
             var p=criarPessoa(c,cpf,nome,email,"",null);return criarConta(c,p.pessoaId(),login,hash,Perfil.COORDENADOR,null);
         });
     }
+    /** Redefinição de recuperação local; exige acesso ao banco e nunca recebe senha em texto no SQL. */
+    public void redefinirSenhaCoordenadorAtivo(String login,String hash){
+        transacao(c->{
+            bloquearAdministracao(c);
+            long id;
+            try(var q=c.prepareStatement("SELECT id FROM usuario WHERE login=? AND perfil='COORDENADOR' AND esta_ativo=TRUE FOR UPDATE")){
+                q.setString(1,login);try(var r=q.executeQuery()){
+                    if(!r.next())throw new FalhaIdentidade(CONTA_NAO_ENCONTRADA);
+                    id=r.getLong(1);
+                }
+            }
+            try(var u=c.prepareStatement("UPDATE usuario SET senha_hash=?,versao=versao+1,tentativas=0,bloqueado_ate=NULL WHERE id=?")){
+                u.setString(1,hash);u.setLong(2,id);u.executeUpdate();
+            }
+            auditar(c,id,"SENHA_REDEFINIDA_LOCAL","USUARIO",id);
+            return null;
+        });
+    }
     public Conta atualizarConta(Conta esperada,Perfil perfil,boolean ativa,long autor){
         return transacao(c->{bloquearAdministracao(c);var atual=conta(c,"id",esperada.id()).orElseThrow(()->new FalhaIdentidade(CONTA_NAO_ENCONTRADA));
             if(!atual.equals(esperada))throw new FalhaIdentidade(CONFLITO);
