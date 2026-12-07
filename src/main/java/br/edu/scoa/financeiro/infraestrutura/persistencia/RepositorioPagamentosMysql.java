@@ -8,6 +8,8 @@ import br.edu.scoa.financeiro.dominio.OrigemCobranca;
 import br.edu.scoa.financeiro.dominio.Pagamento;
 import br.edu.scoa.financeiro.dominio.SituacaoCobranca;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import javax.sql.DataSource;
 
@@ -32,6 +34,27 @@ public final class RepositorioPagamentosMysql implements RepositorioPagamentos {
         } catch (SQLException erro) {
             throw new FalhaFinanceiro(FalhaFinanceiro.Codigo.INDISPONIVEL,
                     "nao foi possivel consultar a cobranca");
+        }
+    }
+
+    @Override
+    public List<Pagamento> listarPorCobranca(long cobrancaId) {
+        if (cobrancaId <= 0) {
+            throw new FalhaFinanceiro(FalhaFinanceiro.Codigo.DADOS_INVALIDOS);
+        }
+        String sql = "SELECT id, cobranca_id, data_pagamento, valor, forma, comprovante, responsavel_id FROM pagamento WHERE cobranca_id = ? ORDER BY data_pagamento, id";
+        try (var conexao = fonte.getConnection(); var comando = conexao.prepareStatement(sql)) {
+            comando.setLong(1, cobrancaId);
+            try (var resultado = comando.executeQuery()) {
+                var pagamentos = new ArrayList<Pagamento>();
+                while (resultado.next()) {
+                    pagamentos.add(mapearPagamento(resultado));
+                }
+                return List.copyOf(pagamentos);
+            }
+        } catch (SQLException erro) {
+            throw new FalhaFinanceiro(FalhaFinanceiro.Codigo.INDISPONIVEL,
+                    "nao foi possivel consultar os pagamentos");
         }
     }
 
@@ -115,15 +138,19 @@ public final class RepositorioPagamentosMysql implements RepositorioPagamentos {
             comando.setString(2, comprovante);
             try (var resultado = comando.executeQuery()) {
                 if (!resultado.next()) return Optional.empty();
-                try {
-                    return Optional.of(new Pagamento(resultado.getLong("id"), resultado.getLong("cobranca_id"),
-                            resultado.getDate("data_pagamento").toLocalDate(), resultado.getBigDecimal("valor"),
-                            FormaPagamento.valueOf(resultado.getString("forma")), resultado.getString("comprovante"),
-                            resultado.getLong("responsavel_id")));
-                } catch (FalhaFinanceiro | IllegalArgumentException erro) {
-                    throw new SQLException("pagamento persistido invalido", erro);
-                }
+                return Optional.of(mapearPagamento(resultado));
             }
+        }
+    }
+
+    private Pagamento mapearPagamento(java.sql.ResultSet resultado) throws SQLException {
+        try {
+            return new Pagamento(resultado.getLong("id"), resultado.getLong("cobranca_id"),
+                    resultado.getDate("data_pagamento").toLocalDate(), resultado.getBigDecimal("valor"),
+                    FormaPagamento.valueOf(resultado.getString("forma")), resultado.getString("comprovante"),
+                    resultado.getLong("responsavel_id"));
+        } catch (FalhaFinanceiro | IllegalArgumentException erro) {
+            throw new SQLException("pagamento persistido invalido", erro);
         }
     }
 

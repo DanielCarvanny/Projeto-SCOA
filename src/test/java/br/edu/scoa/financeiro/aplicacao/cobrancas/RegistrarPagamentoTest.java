@@ -8,6 +8,7 @@ import br.edu.scoa.financeiro.dominio.Pagamento;
 import br.edu.scoa.financeiro.dominio.SituacaoCobranca;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -86,6 +87,11 @@ class RegistrarPagamentoTest {
         public Optional<Cobranca> consultarCobranca(long cobrancaId) {
             cobrancaConsultada = cobrancaId;
             return resultado;
+        }
+
+        @Override
+        public List<Pagamento> listarPorCobranca(long cobrancaId) {
+            return List.of();
         }
 
         @Override

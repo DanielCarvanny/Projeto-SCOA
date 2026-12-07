@@ -7,6 +7,7 @@ import br.edu.scoa.financeiro.dominio.Cobranca;
 import br.edu.scoa.financeiro.dominio.Pagamento;
 import java.awt.Component;
 import java.awt.Container;
+import java.util.List;
 import java.util.Optional;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
@@ -21,6 +22,11 @@ class PainelPagamentosTest {
             @Override
             public Optional<Cobranca> consultarCobranca(long cobrancaId) {
                 return Optional.empty();
+            }
+
+            @Override
+            public List<Pagamento> listarPorCobranca(long cobrancaId) {
+                return List.of();
             }
 
             @Override

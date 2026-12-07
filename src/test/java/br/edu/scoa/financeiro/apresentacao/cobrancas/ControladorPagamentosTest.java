@@ -11,6 +11,7 @@ import br.edu.scoa.financeiro.dominio.Pagamento;
 import br.edu.scoa.financeiro.dominio.SituacaoCobranca;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -52,6 +53,11 @@ class ControladorPagamentosTest {
                 return Optional.of(new Cobranca(12, 42, 5L, OrigemCobranca.MENSALIDADE, "2026-12",
                         LocalDate.of(2026, 12, 20), new BigDecimal("100.00"), new BigDecimal("100.00"),
                         new BigDecimal("100.00"), SituacaoCobranca.ABERTA, null, null, null));
+            }
+
+            @Override
+            public List<Pagamento> listarPorCobranca(long cobrancaId) {
+                return List.of();
             }
 
             @Override

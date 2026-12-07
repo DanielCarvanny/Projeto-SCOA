@@ -191,6 +191,25 @@ class MigracoesFinanceiroMysqlIT {
     }
 
     @Test
+    void listaHistoricoDePagamentosEmOrdemDeData() throws Exception {
+        var contrato = salvarContrato();
+        var cobranca = new RepositorioCobrancasMysql(fonte).salvar(7,
+                mensalidade(contrato.id(), new BigDecimal("100.00")));
+        var repositorio = new RepositorioPagamentosMysql(fonte);
+        repositorio.salvar(7, new Pagamento(0, cobranca.id(), LocalDate.of(2026, 12, 12),
+                new BigDecimal("20.00"), FormaPagamento.PIX, "pix-historico-2", 7));
+        repositorio.salvar(7, new Pagamento(0, cobranca.id(), LocalDate.of(2026, 12, 10),
+                new BigDecimal("30.00"), FormaPagamento.BOLETO, "boleto-historico-1", 7));
+
+        var pagamentos = repositorio.listarPorCobranca(cobranca.id());
+
+        assertEquals(2, pagamentos.size());
+        assertEquals(LocalDate.of(2026, 12, 10), pagamentos.getFirst().data());
+        assertEquals(LocalDate.of(2026, 12, 12), pagamentos.getLast().data());
+        assertEquals("boleto-historico-1", pagamentos.getFirst().comprovante());
+    }
+
+    @Test
     void revertePagamentoQuandoValorExcedeSaldo() throws Exception {
         var contrato = salvarContrato();
         var cobranca = new RepositorioCobrancasMysql(fonte).salvar(7,
