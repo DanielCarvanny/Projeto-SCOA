@@ -16,6 +16,7 @@ public final class PainelIdentidade extends JPanel {
     private final BiFunction<Sessao,Boolean,JComponent> abrirAcademico;
     private final BiFunction<Sessao,br.edu.scoa.academico.aplicacao.curriculo.TipoCatalogo,JComponent> abrirCatalogo;
     private final Function<Sessao,JComponent> abrirMatrizes,abrirPeriodos,abrirTurmas,abrirDocumentos,abrirAvaliacoes,abrirAuditoriaDiario,abrirBoletim;
+    private BiFunction<Sessao,Conta,JComponent> abrirFinanceiro;
     private Function<Sessao,JComponent> painelRematricula, abrirAlmoxarifado, abrirAdministrativo;
     private final CardLayout navegacao=new CardLayout();
     private final JPanel paginas=new JPanel(navegacao);
@@ -53,7 +54,8 @@ public final class PainelIdentidade extends JPanel {
     public PainelIdentidade(ServicoIdentidade servico,DialogosAluno dialogos,BiFunction<Sessao,Boolean,JComponent> abrirAcademico,
             BiFunction<Sessao,br.edu.scoa.academico.aplicacao.curriculo.TipoCatalogo,JComponent> abrirCatalogo,
             Function<Sessao,JComponent> abrirMatrizes,Function<Sessao,JComponent> abrirPeriodos,Function<Sessao,JComponent> abrirTurmas){
-        this(servico,dialogos,abrirAcademico,abrirCatalogo,abrirMatrizes,abrirPeriodos,abrirTurmas,null);
+        this(servico,dialogos,abrirAcademico,abrirCatalogo,abrirMatrizes,abrirPeriodos,abrirTurmas,
+                null,null,null,null);
     }
     public PainelIdentidade(ServicoIdentidade servico,DialogosAluno dialogos,BiFunction<Sessao,Boolean,JComponent> abrirAcademico,
             BiFunction<Sessao,br.edu.scoa.academico.aplicacao.curriculo.TipoCatalogo,JComponent> abrirCatalogo,
@@ -80,7 +82,7 @@ public final class PainelIdentidade extends JPanel {
             Function<Sessao,JComponent> abrirMatrizes,Function<Sessao,JComponent> abrirPeriodos,Function<Sessao,JComponent> abrirTurmas,
             Function<Sessao,JComponent> abrirDocumentos,Function<Sessao,JComponent> abrirAvaliacoes,
             Function<Sessao,JComponent> abrirAuditoriaDiario,Function<Sessao,JComponent> abrirBoletim){
-        this.servico=servico;this.dialogos=dialogos;this.abrirAcademico=abrirAcademico;this.abrirCatalogo=abrirCatalogo;this.abrirMatrizes=abrirMatrizes;this.abrirPeriodos=abrirPeriodos;this.abrirTurmas=abrirTurmas;this.abrirDocumentos=abrirDocumentos;this.abrirAvaliacoes=abrirAvaliacoes;this.abrirAuditoriaDiario=abrirAuditoriaDiario;this.abrirBoletim=abrirBoletim;
+        this.servico=servico;this.dialogos=dialogos;this.abrirAcademico=abrirAcademico;this.abrirCatalogo=abrirCatalogo;this.abrirMatrizes=abrirMatrizes;this.abrirPeriodos=abrirPeriodos;this.abrirTurmas=abrirTurmas;this.abrirDocumentos=abrirDocumentos;this.abrirAvaliacoes=abrirAvaliacoes;this.abrirAuditoriaDiario=abrirAuditoriaDiario;this.abrirBoletim=abrirBoletim;this.abrirFinanceiro=null;
         setLayout(new BorderLayout(10,10));setBorder(BorderFactory.createEmptyBorder(18,20,18,20));
         add(new JLabel("SCOA · Acadêmico · dados persistidos no MySQL"),BorderLayout.NORTH);add(paginas,BorderLayout.CENTER);estado.setName("estado");add(estado,BorderLayout.SOUTH);
         expiracao=new Timer(30*60*1000,e->encerrar());expiracao.setRepeats(false);
@@ -132,6 +134,33 @@ public final class PainelIdentidade extends JPanel {
         botao(dadosConta,"cancelarConta","Voltar sem salvar",()->{novaSenha.setText("");mostrar("fichaPessoa");});
         mostrar("login");
     }
+    public PainelIdentidade(ServicoIdentidade servico,DialogosAluno dialogos,BiFunction<Sessao,Boolean,JComponent> abrirAcademico,
+            BiFunction<Sessao,br.edu.scoa.academico.aplicacao.curriculo.TipoCatalogo,JComponent> abrirCatalogo,
+            Function<Sessao,JComponent> abrirMatrizes,Function<Sessao,JComponent> abrirPeriodos,
+            Function<Sessao,JComponent> abrirTurmas,BiFunction<Sessao,Conta,JComponent> abrirFinanceiro){
+        this(servico,dialogos,abrirAcademico,abrirCatalogo,abrirMatrizes,abrirPeriodos,abrirTurmas,
+                null,null,null,null);
+        this.abrirFinanceiro=abrirFinanceiro;
+    }
+    public PainelIdentidade(ServicoIdentidade servico,DialogosAluno dialogos,BiFunction<Sessao,Boolean,JComponent> abrirAcademico,
+            BiFunction<Sessao,br.edu.scoa.academico.aplicacao.curriculo.TipoCatalogo,JComponent> abrirCatalogo,
+            Function<Sessao,JComponent> abrirMatrizes,Function<Sessao,JComponent> abrirPeriodos,
+            Function<Sessao,JComponent> abrirTurmas,BiFunction<Sessao,Conta,JComponent> abrirFinanceiro,
+            Function<Sessao,JComponent> abrirAlmoxarifado,Function<Sessao,JComponent> abrirAdministrativo){
+        this(servico,dialogos,abrirAcademico,abrirCatalogo,abrirMatrizes,abrirPeriodos,abrirTurmas,abrirFinanceiro);
+        this.abrirAlmoxarifado=abrirAlmoxarifado;
+        this.abrirAdministrativo=abrirAdministrativo;
+    }
+    public PainelIdentidade(ServicoIdentidade servico,DialogosAluno dialogos,BiFunction<Sessao,Boolean,JComponent> abrirAcademico,
+            BiFunction<Sessao,br.edu.scoa.academico.aplicacao.curriculo.TipoCatalogo,JComponent> abrirCatalogo,
+            Function<Sessao,JComponent> abrirMatrizes,Function<Sessao,JComponent> abrirPeriodos,Function<Sessao,JComponent> abrirTurmas,
+            Function<Sessao,JComponent> abrirDocumentos,Function<Sessao,JComponent> abrirAvaliacoes,
+            Function<Sessao,JComponent> abrirAuditoriaDiario,Function<Sessao,JComponent> abrirBoletim,
+            BiFunction<Sessao,Conta,JComponent> abrirFinanceiro){
+        this(servico,dialogos,abrirAcademico,abrirCatalogo,abrirMatrizes,abrirPeriodos,abrirTurmas,
+                abrirDocumentos,abrirAvaliacoes,abrirAuditoriaDiario,abrirBoletim);
+        this.abrirFinanceiro=abrirFinanceiro;
+    }
     private void abrirMenu(){
         executar(()->servico.verificar(sessao),c->{
             menu.removeAll();menu.add(new JLabel("Menu acadêmico · "+c.login()+" · "+c.perfil()));
@@ -157,7 +186,17 @@ public final class PainelIdentidade extends JPanel {
             if(c.perfil()==Perfil.ALUNO&&abrirBoletim!=null)botao(menu,"boletim","Boletim, histórico e horários",this::abrirBoletim);
             else if(c.perfil()==Perfil.ALUNO&&abrirAvaliacoes!=null)botao(menu,"avaliacoes","Minhas notas",this::abrirAvaliacoes);
             botao(menu,"meuContato","Meu contato",()->executar(()->servico.consultarPessoa(sessao,sessao.pessoaId()).orElseThrow(()->new FalhaIdentidade(FalhaIdentidade.Codigo.PESSOA_INCOMPLETA)),p->{pessoa=p;pessoaNova=false;proprioContato=true;preencherPessoa();nome.setEditable(c.perfil()==Perfil.COORDENADOR);mostrar("dadosPessoa");}));
+            if(abrirFinanceiro!=null)botao(menu,"financeiro","Financeiro",this::abrirFinanceiro);
             botao(menu,"sair","Sair da conta",this::encerrar);mostrar("menu");
+        });
+    }
+    private void abrirFinanceiro(){
+        var atual=sessao;
+        executar(()->servico.verificar(atual),conta->{
+            for(Component p:paginas.getComponents())if("vinculo".equals(p.getName()))paginas.remove(p);
+            var painel=new JPanel(new BorderLayout());painel.setName("vinculo");painel.add(abrirFinanceiro.apply(atual,conta));
+            var voltar=new JButton("Voltar ao menu acadêmico");voltar.addActionListener(e->abrirMenu());
+            painel.add(voltar,BorderLayout.SOUTH);paginas.add(painel,"vinculo");mostrar("vinculo");
         });
     }
     private void abrirVinculo(boolean aluno){

@@ -28,6 +28,15 @@ class DocumentoCobrancaTest {
     }
 
     @Test
+    void rejeitaCodigoBarrasAcimaDoLimitePersistido() {
+        var falha = assertThrows(FalhaFinanceiro.class, () -> new DocumentoCobranca(0, 15,
+                "A".repeat(121), LocalDate.of(2026, 3, 1), LocalDate.of(2026, 3, 20),
+                new BigDecimal("100.00"), NaturezaDocumento.DEMONSTRATIVO));
+
+        assertEquals(FalhaFinanceiro.Codigo.DADOS_INVALIDOS, falha.codigo());
+    }
+
+    @Test
     void rejeitaVencimentoAntesDaEmissao() {
         var falha = assertThrows(FalhaFinanceiro.class, () -> new DocumentoCobranca(0, 15, "DEMO-15",
                 LocalDate.of(2026, 3, 20), LocalDate.of(2026, 3, 1), new BigDecimal("100.00"),

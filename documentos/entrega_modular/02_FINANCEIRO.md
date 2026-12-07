@@ -110,3 +110,11 @@ Leia primeiro AGENTS.md na raiz e documentos/entrega_modular/GOVERNANCA.md. Cons
 ## Encerramento obrigatório do pacote
 
 Executar os RF do pacote de ponta a ponta; testar permissões e transações; instalar migrações em banco limpo e existente; entregar seeds, instruções, evidências e limitações. Registrar bugs com passos, esperado/obtido e gravidade. Testes sistêmicos adicionais ficam na reserva de integração, sem duplicar os SP dos testes locais.
+
+## Integração com a sessão autenticada — 07/12/2026
+
+A aplicação acadêmica abre o módulo Financeiro após o login. A política autorizada nesta conversa é: coordenadores consultam e gerem o Financeiro; alunos consultam apenas suas próprias cobranças; professores não têm acesso financeiro configurado. A sessão e o usuarioId são validados novamente nas operações do módulo.
+
+O comando `.\executar-academico.ps1 -Acao Migrar` também instala as migrações financeiras. Para abrir a tela, executar a preparação/migração do ambiente, inicializar a primeira conta conforme o guia acadêmico e iniciar com `.\executar-academico.ps1 -Acao Abrir`.
+
+A geração por carga horária falha de forma explícita enquanto não houver integração acordada para consultar inscrições acadêmicas. Contratos fixos podem gerar mensalidades sem essa consulta. A integração de multas da Biblioteca e a aplicação de benefícios às cobranças continuam pendentes.
