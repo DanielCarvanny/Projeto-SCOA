@@ -16,7 +16,7 @@ public final class PainelIdentidade extends JPanel {
     private final BiFunction<Sessao,Boolean,JComponent> abrirAcademico;
     private final BiFunction<Sessao,br.edu.scoa.academico.aplicacao.curriculo.TipoCatalogo,JComponent> abrirCatalogo;
     private final Function<Sessao,JComponent> abrirMatrizes,abrirPeriodos,abrirTurmas,abrirDocumentos,abrirAvaliacoes,abrirAuditoriaDiario,abrirBoletim;
-    private Function<Sessao,JComponent> painelRematricula;
+    private Function<Sessao,JComponent> painelRematricula, abrirAlmoxarifado, abrirAdministrativo;
     private final CardLayout navegacao=new CardLayout();
     private final JPanel paginas=new JPanel(navegacao);
     private final JLabel estado=new JLabel("Pronto."), resumoConta=new JLabel();
@@ -149,6 +149,8 @@ public final class PainelIdentidade extends JPanel {
                     botao(menu,"cursos","Cursos",()->abrirCatalogo(br.edu.scoa.academico.aplicacao.curriculo.TipoCatalogo.CURSO));
                     botao(menu,"disciplinas","Disciplinas",()->abrirCatalogo(br.edu.scoa.academico.aplicacao.curriculo.TipoCatalogo.DISCIPLINA));
                 }
+                if(abrirAlmoxarifado!=null)botao(menu,"almoxarifado","Almoxarifado",()->abrirModulo(abrirAlmoxarifado));
+                if(abrirAdministrativo!=null)botao(menu,"administrativo","Administrativo",()->abrirModulo(abrirAdministrativo));
             }
             if(c.perfil()==Perfil.PROFESSOR&&abrirAvaliacoes!=null)botao(menu,"avaliacoes","Minhas turmas, avaliações e notas",this::abrirAvaliacoes);
             if(c.perfil()==Perfil.ALUNO&&abrirDocumentos!=null)botao(menu,"documentos","Meus documentos acadêmicos",this::abrirDocumentos);
@@ -221,6 +223,9 @@ public final class PainelIdentidade extends JPanel {
             paginas.add(painel,"vinculo");mostrar("vinculo");
         });
     }
+    void configurarModulosExternos(Function<Sessao,JComponent> almoxarifado, Function<Sessao,JComponent> administrativo){
+        this.abrirAlmoxarifado=almoxarifado;this.abrirAdministrativo=administrativo;
+    }
     void configurarRematricula(Function<Sessao,JComponent> painel){
         this.painelRematricula=painel;
     }
@@ -237,6 +242,14 @@ public final class PainelIdentidade extends JPanel {
             for(Component p:paginas.getComponents())if("vinculo".equals(p.getName()))paginas.remove(p);
             var painel=new JPanel(new BorderLayout());painel.setName("vinculo");painel.add(abrirBoletim.apply(s));
             var voltar=new JButton("Voltar ao menu acadêmico");voltar.addActionListener(e->abrirMenu());painel.add(voltar,BorderLayout.SOUTH);
+            paginas.add(painel,"vinculo");mostrar("vinculo");
+        });
+    }
+    private void abrirModulo(Function<Sessao,JComponent> abrir){
+        executar(()->{if(!servico.coordenador(sessao))throw new FalhaIdentidade(FalhaIdentidade.Codigo.NAO_AUTORIZADO);return sessao;},s->{
+            for(Component pagina:paginas.getComponents())if("vinculo".equals(pagina.getName()))paginas.remove(pagina);
+            var painel=new JPanel(new BorderLayout());painel.setName("vinculo");painel.add(abrir.apply(s),BorderLayout.CENTER);
+            var voltar=new JButton("Voltar ao menu acadêmico");voltar.addActionListener(evento->abrirMenu());painel.add(voltar,BorderLayout.SOUTH);
             paginas.add(painel,"vinculo");mostrar("vinculo");
         });
     }

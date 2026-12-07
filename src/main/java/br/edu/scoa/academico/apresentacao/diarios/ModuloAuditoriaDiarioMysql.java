@@ -8,7 +8,7 @@ import br.edu.scoa.academico.aplicacao.professores.RepositorioProfessores;
 import br.edu.scoa.academico.infraestrutura.diarios.ConsultaDiarioAulasIndisponivel;
 import br.edu.scoa.academico.infraestrutura.identidade.AutorizacaoAuditoriaDiarioAcademica;
 import br.edu.scoa.academico.infraestrutura.identidade.AutorizacaoAvaliacoesAcademica;
-import br.edu.scoa.academico.infraestrutura.persistencia.ConfiguracaoBanco;
+import br.edu.scoa.fundacao.persistencia.ConfiguracaoBanco;
 import br.edu.scoa.academico.infraestrutura.persistencia.RepositorioAlunosMysql;
 import br.edu.scoa.academico.infraestrutura.persistencia.RepositorioAvaliacoesMysql;
 import br.edu.scoa.academico.infraestrutura.persistencia.RepositorioPautasFinaisMysql;

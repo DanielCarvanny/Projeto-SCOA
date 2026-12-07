@@ -1,4 +1,5 @@
 package br.edu.scoa.academico.apresentacao.avaliacoes;
+import br.edu.scoa.fundacao.persistencia.ConfiguracaoBanco;
 
 import br.edu.scoa.academico.aplicacao.avaliacoes.GestaoAvaliacoes;
 import br.edu.scoa.academico.aplicacao.identidade.ServicoIdentidade;

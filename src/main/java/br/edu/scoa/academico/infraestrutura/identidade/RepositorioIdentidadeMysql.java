@@ -1,4 +1,5 @@
 package br.edu.scoa.academico.infraestrutura.identidade;
+import br.edu.scoa.fundacao.persistencia.ConfiguracaoBanco;
 import br.edu.scoa.academico.aplicacao.identidade.*;
 import br.edu.scoa.academico.aplicacao.alunos.*;
 import br.edu.scoa.academico.dominio.identidade.*;
@@ -36,6 +37,11 @@ public final class RepositorioIdentidadeMysql implements RepositorioIdentidade {
     }
     public Optional<PessoaParaCadastro> pessoaPorCpf(String cpf){return transacao(c->pessoa(c,"cpf",cpf,false));}
     public Optional<PessoaParaCadastro> pessoaPorId(long id){return transacao(c->pessoa(c,"id",id,false));}
+    public boolean cadastroPessoalCompleto(long pessoaId){return transacao(c->{
+        try(var q=c.prepareStatement("SELECT (cpf IS NOT NULL AND TRIM(cpf) <> '' AND nome IS NOT NULL AND TRIM(nome) <> '' AND email IS NOT NULL AND TRIM(email) <> '') FROM pessoa WHERE id=?")){
+            q.setLong(1,pessoaId);try(var r=q.executeQuery()){return r.next()&&r.getBoolean(1);}
+        }
+    });}
     public PessoaParaCadastro criarPessoa(String cpf,String nome,String email,String telefone,long autor){
         return transacao(c->criarPessoa(c,cpf,nome,email,telefone,autor));
     }
@@ -93,6 +99,24 @@ public final class RepositorioIdentidadeMysql implements RepositorioIdentidade {
         return transacao(c->{bloquearAdministracao(c);
             try(var s=c.createStatement();var r=s.executeQuery("SELECT COUNT(*) FROM usuario")){r.next();if(r.getInt(1)>0)throw new FalhaIdentidade(INICIALIZACAO_JA_REALIZADA);}
             var p=criarPessoa(c,cpf,nome,email,"",null);return criarConta(c,p.pessoaId(),login,hash,Perfil.COORDENADOR,null);
+        });
+    }
+    /** Redefinição de recuperação local; exige acesso ao banco e nunca recebe senha em texto no SQL. */
+    public void redefinirSenhaCoordenadorAtivo(String login,String hash){
+        transacao(c->{
+            bloquearAdministracao(c);
+            long id;
+            try(var q=c.prepareStatement("SELECT id FROM usuario WHERE login=? AND perfil='COORDENADOR' AND esta_ativo=TRUE FOR UPDATE")){
+                q.setString(1,login);try(var r=q.executeQuery()){
+                    if(!r.next())throw new FalhaIdentidade(CONTA_NAO_ENCONTRADA);
+                    id=r.getLong(1);
+                }
+            }
+            try(var u=c.prepareStatement("UPDATE usuario SET senha_hash=?,versao=versao+1,tentativas=0,bloqueado_ate=NULL WHERE id=?")){
+                u.setString(1,hash);u.setLong(2,id);u.executeUpdate();
+            }
+            auditar(c,id,"SENHA_REDEFINIDA_LOCAL","USUARIO",id);
+            return null;
         });
     }
     public Conta atualizarConta(Conta esperada,Perfil perfil,boolean ativa,long autor){
