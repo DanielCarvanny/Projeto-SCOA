@@ -11,6 +11,8 @@ public final class MigracoesFinanceiro {
                 .dataSource(fonte)
                 .locations("classpath:db/financeiro")
                 .table("flyway_financeiro_schema_history")
+                .baselineVersion("0")
+                .baselineOnMigrate(true)
                 .cleanDisabled(true)
                 .load();
     }
