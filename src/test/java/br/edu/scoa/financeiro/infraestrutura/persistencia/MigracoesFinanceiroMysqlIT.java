@@ -309,6 +309,57 @@ class MigracoesFinanceiroMysqlIT {
     }
 
     @Test
+    void pagamentosConcorrentesComMesmoComprovanteRetornamMesmoRegistro() throws Exception {
+        var contrato = salvarContrato();
+        var cobranca = new RepositorioCobrancasMysql(fonte).salvar(7,
+                mensalidade(contrato.id(), new BigDecimal("100.00")));
+        var repositorio = new RepositorioPagamentosMysql(fonte);
+        var inicio = new CountDownLatch(1);
+        var preparados = new CountDownLatch(2);
+        var executor = Executors.newFixedThreadPool(2);
+        var pagamento = new Pagamento(0, cobranca.id(), LocalDate.of(2026, 12, 10),
+                new BigDecimal("35.00"), FormaPagamento.PIX, "pix-repetido-concorrente", 7);
+        var tarefaUm = executor.submit(() -> registrarAoMesmoTempo(preparados, inicio, repositorio, pagamento));
+        var tarefaDois = executor.submit(() -> registrarAoMesmoTempo(preparados, inicio, repositorio, pagamento));
+
+        try {
+            assertTrue(preparados.await(10, TimeUnit.SECONDS));
+            inicio.countDown();
+            var resultadoUm = tarefaUm.get(20, TimeUnit.SECONDS);
+            var resultadoDois = tarefaDois.get(20, TimeUnit.SECONDS);
+
+            assertEquals(resultadoUm.id(), resultadoDois.id());
+            assertEquals(1, contar("SELECT COUNT(*) FROM pagamento WHERE comprovante = 'pix-repetido-concorrente'"));
+            assertEquals(1, contar("SELECT COUNT(*) FROM financeiro_auditoria WHERE entidade = 'PAGAMENTO' AND entidade_id = " + resultadoUm.id()));
+            assertEquals(0, new BigDecimal("65.00").compareTo(new RepositorioCobrancasMysql(fonte)
+                    .listarPorPessoa(42).getFirst().saldo()));
+        } finally {
+            inicio.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void reexecutaPagamentoDepoisDaQuitacaoSemAbaterSaldoDuasVezes() throws Exception {
+        var contrato = salvarContrato();
+        var cobranca = new RepositorioCobrancasMysql(fonte).salvar(7,
+                mensalidade(contrato.id(), new BigDecimal("100.00")));
+        var repositorio = new RepositorioPagamentosMysql(fonte);
+        var pagamento = new Pagamento(0, cobranca.id(), LocalDate.of(2026, 12, 10),
+                new BigDecimal("100.00"), FormaPagamento.PIX, "pix-quita-reexecutado", 7);
+
+        var primeiro = repositorio.salvar(7, pagamento);
+        var repetido = repositorio.salvar(7, pagamento);
+
+        assertEquals(primeiro.id(), repetido.id());
+        assertEquals(1, contar("SELECT COUNT(*) FROM pagamento WHERE cobranca_id = " + cobranca.id()));
+        assertEquals(1, contar("SELECT COUNT(*) FROM financeiro_auditoria WHERE entidade = 'PAGAMENTO' AND entidade_id = " + primeiro.id()));
+        var atual = new RepositorioCobrancasMysql(fonte).listarPorPessoa(42).getFirst();
+        assertEquals(BigDecimal.ZERO.setScale(2), atual.saldo());
+        assertEquals(SituacaoCobranca.QUITADA, atual.situacao());
+    }
+
+    @Test
     void listaHistoricoDePagamentosEmOrdemDeData() throws Exception {
         var contrato = salvarContrato();
         var cobranca = new RepositorioCobrancasMysql(fonte).salvar(7,
@@ -736,6 +787,13 @@ class MigracoesFinanceiroMysqlIT {
             Thread.currentThread().interrupt();
             return FalhaFinanceiro.Codigo.INDISPONIVEL;
         }
+    }
+
+    private Pagamento registrarAoMesmoTempo(CountDownLatch preparados, CountDownLatch inicio,
+            RepositorioPagamentosMysql repositorio, Pagamento pagamento) throws InterruptedException {
+        preparados.countDown();
+        inicio.await();
+        return repositorio.salvar(7, pagamento);
     }
 
     private ContratoFinanceiro salvarContrato() {
