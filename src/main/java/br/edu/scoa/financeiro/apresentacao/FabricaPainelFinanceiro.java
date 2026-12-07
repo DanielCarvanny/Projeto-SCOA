@@ -11,6 +11,8 @@ import br.edu.scoa.financeiro.aplicacao.cobrancas.RegistrarPagamento;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.RegistrarDocumentoCobranca;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.GerarCobrancaMensal;
 import br.edu.scoa.financeiro.aplicacao.academico.ConsultaInscricoesAcademicas;
+import br.edu.scoa.financeiro.aplicacao.beneficios.AcessoBeneficiosFinanceiros;
+import br.edu.scoa.financeiro.aplicacao.beneficios.RegistrarBeneficio;
 import br.edu.scoa.financeiro.aplicacao.relatorios.ConsultarRelatorioFinanceiro;
 import br.edu.scoa.financeiro.aplicacao.contratos.AcessoContratosFinanceiros;
 import br.edu.scoa.financeiro.aplicacao.contratos.AcessoConsultaContratoFinanceiro;
@@ -29,11 +31,14 @@ import br.edu.scoa.financeiro.apresentacao.contratos.PainelConsultaContratoFinan
 import br.edu.scoa.financeiro.apresentacao.contratos.PainelContratoFinanceiro;
 import br.edu.scoa.financeiro.apresentacao.relatorios.ControladorRelatorioFinanceiro;
 import br.edu.scoa.financeiro.apresentacao.relatorios.PainelRelatorioFinanceiro;
+import br.edu.scoa.financeiro.apresentacao.beneficios.ControladorBeneficiosFinanceiros;
+import br.edu.scoa.financeiro.apresentacao.beneficios.PainelBeneficiosFinanceiros;
 import br.edu.scoa.financeiro.infraestrutura.persistencia.RepositorioCobrancasMysql;
 import br.edu.scoa.financeiro.infraestrutura.persistencia.RepositorioContratosFinanceirosMysql;
 import br.edu.scoa.financeiro.infraestrutura.persistencia.RepositorioDocumentosCobrancaMysql;
 import br.edu.scoa.financeiro.infraestrutura.persistencia.RepositorioPagamentosMysql;
 import br.edu.scoa.financeiro.infraestrutura.persistencia.RepositorioRelatorioFinanceiroMysql;
+import br.edu.scoa.financeiro.infraestrutura.persistencia.RepositorioBeneficiosFinanceirosMysql;
 import javax.sql.DataSource;
 
 public final class FabricaPainelFinanceiro {
@@ -104,5 +109,14 @@ public final class FabricaPainelFinanceiro {
         var consultar = new ConsultarRelatorioFinanceiro(repositorio, acessoCobrancas);
         var controlador = new ControladorRelatorioFinanceiro(consultar, usuarioId);
         return new PainelRelatorioFinanceiro(controlador);
+    }
+
+    public PainelBeneficiosFinanceiros criarCadastroBeneficio(long usuarioId,
+            AcessoBeneficiosFinanceiros acesso) {
+        var contratos = new RepositorioContratosFinanceirosMysql(fonte);
+        var beneficios = new RepositorioBeneficiosFinanceirosMysql(fonte);
+        var registrar = new RegistrarBeneficio(contratos, beneficios, acesso);
+        var controlador = new ControladorBeneficiosFinanceiros(registrar, usuarioId);
+        return new PainelBeneficiosFinanceiros(controlador);
     }
 }

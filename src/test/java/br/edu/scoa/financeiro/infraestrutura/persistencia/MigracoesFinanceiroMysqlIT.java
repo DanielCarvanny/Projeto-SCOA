@@ -70,6 +70,7 @@ class MigracoesFinanceiroMysqlIT {
             comando.executeUpdate("DELETE FROM pagamento");
             comando.executeUpdate("DELETE FROM memoria_calculo_inscricao");
             comando.executeUpdate("DELETE FROM memoria_calculo_mensalidade");
+            comando.executeUpdate("DELETE FROM beneficio_financeiro");
             comando.executeUpdate("DELETE FROM cobranca");
             comando.executeUpdate("DELETE FROM modalidade_cobranca");
             comando.executeUpdate("DELETE FROM contrato_financeiro");
@@ -80,9 +81,9 @@ class MigracoesFinanceiroMysqlIT {
     void instalaTabelasFinanceirasEReexecutaSemAlteracoes() throws Exception {
         assertEquals(0, MigracoesFinanceiro.configurar(fonte).migrate().migrationsExecuted);
         try (var conexao = fonte.getConnection(); var consulta = conexao.createStatement();
-             var resultado = consulta.executeQuery("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('contrato_financeiro', 'modalidade_cobranca', 'cobranca', 'pagamento', 'documento_cobranca', 'memoria_calculo_mensalidade', 'memoria_calculo_inscricao')")) {
+             var resultado = consulta.executeQuery("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('contrato_financeiro', 'modalidade_cobranca', 'cobranca', 'pagamento', 'documento_cobranca', 'memoria_calculo_mensalidade', 'memoria_calculo_inscricao', 'beneficio_financeiro')")) {
             resultado.next();
-            assertEquals(7, resultado.getInt(1));
+            assertEquals(8, resultado.getInt(1));
         }
     }
 
@@ -756,6 +757,93 @@ class MigracoesFinanceiroMysqlIT {
                 new RepositorioCobrancasMysql(fonte).listarPorPessoa(42).getFirst().valorBruto()));
     }
 
+    @Test
+    void persisteBeneficioComChaveIdempotenteEAuditoria() throws Exception {
+        var contrato = salvarContrato();
+        var beneficio = new Beneficio(0, contrato.id(), TipoBeneficio.BOLSA_INSTITUCIONAL, "Bolsa social",
+                new BigDecimal("40.00"), LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31),
+                "Renda familiar", null, null, null, null, false);
+        var repositorio = new RepositorioBeneficiosFinanceirosMysql(fonte);
+
+        var salvo = repositorio.salvar(7, "BEN-OP-001", beneficio);
+        var repetido = repositorio.salvar(7, "BEN-OP-001", beneficio);
+
+        assertTrue(salvo.id() > 0);
+        assertEquals(salvo.id(), repetido.id());
+        assertEquals(1, contar("SELECT COUNT(*) FROM beneficio_financeiro WHERE operacao_id = 'BEN-OP-001'"));
+        assertEquals(1, contar("SELECT COUNT(*) FROM financeiro_auditoria WHERE entidade = 'BENEFICIO' AND entidade_id = " + salvo.id()));
+        assertEquals(0, new BigDecimal("40.00").compareTo(repetido.percentual()));
+        assertEquals(LocalDate.of(2026, 12, 31), repetido.fim());
+    }
+
+    @Test
+    void conflitoQuandoChaveDeBeneficioReutilizadaComOutrosDados() throws Exception {
+        var contrato = salvarContrato();
+        var repositorio = new RepositorioBeneficiosFinanceirosMysql(fonte);
+        var beneficio = new Beneficio(0, contrato.id(), TipoBeneficio.BOLSA_PROUNI, "Bolsa", new BigDecimal("50.00"),
+                LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31), null, "ProUni", null,
+                "ProUni", null, false);
+        repositorio.salvar(7, "BEN-OP-002", beneficio);
+        var alterado = new Beneficio(0, contrato.id(), TipoBeneficio.BOLSA_PROUNI, "Bolsa", new BigDecimal("60.00"),
+                LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31), null, "ProUni", null,
+                "ProUni", null, false);
+
+        var falha = assertThrows(FalhaFinanceiro.class,
+                () -> repositorio.salvar(7, "BEN-OP-002", alterado));
+
+        assertEquals(FalhaFinanceiro.Codigo.CONFLITO, falha.codigo());
+        assertEquals(1, contar("SELECT COUNT(*) FROM beneficio_financeiro WHERE operacao_id = 'BEN-OP-002'"));
+        assertEquals(1, contar("SELECT COUNT(*) FROM financeiro_auditoria WHERE entidade = 'BENEFICIO'"));
+    }
+
+    @Test
+    void beneficiosConcorrentesComMesmaOperacaoRetornamMesmoRegistro() throws Exception {
+        var contrato = salvarContrato();
+        var beneficio = new Beneficio(0, contrato.id(), TipoBeneficio.BOLSA_PROUNI, "Bolsa", new BigDecimal("50.00"),
+                LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31), null, "ProUni", null,
+                "ProUni", null, false);
+        var repositorio = new RepositorioBeneficiosFinanceirosMysql(fonte);
+        var inicio = new CountDownLatch(1);
+        var preparados = new CountDownLatch(2);
+        var executor = Executors.newFixedThreadPool(2);
+        var tarefaUm = executor.submit(() -> registrarBeneficioAoMesmoTempo(preparados, inicio,
+                repositorio, beneficio));
+        var tarefaDois = executor.submit(() -> registrarBeneficioAoMesmoTempo(preparados, inicio,
+                repositorio, beneficio));
+
+        try {
+            assertTrue(preparados.await(10, TimeUnit.SECONDS));
+            inicio.countDown();
+            var resultadoUm = tarefaUm.get(20, TimeUnit.SECONDS);
+            var resultadoDois = tarefaDois.get(20, TimeUnit.SECONDS);
+
+            assertEquals(resultadoUm.id(), resultadoDois.id());
+            assertEquals(1, contar("SELECT COUNT(*) FROM beneficio_financeiro WHERE operacao_id = 'BEN-OP-RACE'"));
+            assertEquals(1, contar("SELECT COUNT(*) FROM financeiro_auditoria WHERE entidade = 'BENEFICIO' AND entidade_id = " + resultadoUm.id()));
+        } finally {
+            inicio.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void reverteBeneficioQuandoAuditoriaFalha() throws Exception {
+        var contrato = salvarContrato();
+        try (var conexao = fonte.getConnection(); var comando = conexao.createStatement()) {
+            comando.execute("CREATE TRIGGER teste_falha_financeiro_auditoria BEFORE INSERT ON financeiro_auditoria FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Falha de teste'");
+        }
+        var beneficio = new Beneficio(0, contrato.id(), TipoBeneficio.BOLSA_PROUNI, "Bolsa",
+                new BigDecimal("50.00"), LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31),
+                null, "ProUni", null, "ProUni", null, false);
+
+        var falha = assertThrows(FalhaFinanceiro.class,
+                () -> new RepositorioBeneficiosFinanceirosMysql(fonte).salvar(7, "BEN-OP-AUD", beneficio));
+
+        assertEquals(FalhaFinanceiro.Codigo.INDISPONIVEL, falha.codigo());
+        assertEquals(0, contar("SELECT COUNT(*) FROM beneficio_financeiro WHERE operacao_id = 'BEN-OP-AUD'"));
+        assertEquals(0, contar("SELECT COUNT(*) FROM financeiro_auditoria WHERE entidade = 'BENEFICIO'"));
+    }
+
     private void inserirMulta(long pessoaId, int multaId) throws Exception {
         String sql = "INSERT INTO cobranca(pessoa_id, multa_id, origem, competencia, data_vencimento, valor_bruto, valor_liquido, saldo, situacao) VALUES (?, ?, 'MULTA_BIBLIOTECA', '2026-12', '2026-12-20', 30.00, 30.00, 30.00, 'ABERTA')";
         try (var conexao = fonte.getConnection(); var comando = conexao.prepareStatement(sql)) {
@@ -810,6 +898,13 @@ class MigracoesFinanceiroMysqlIT {
         preparados.countDown();
         inicio.await();
         return repositorio.salvar(7, pagamento);
+    }
+
+    private Beneficio registrarBeneficioAoMesmoTempo(CountDownLatch preparados, CountDownLatch inicio,
+            RepositorioBeneficiosFinanceirosMysql repositorio, Beneficio beneficio) throws InterruptedException {
+        preparados.countDown();
+        inicio.await();
+        return repositorio.salvar(7, "BEN-OP-RACE", beneficio);
     }
 
     private ContratoFinanceiro salvarContrato() {
