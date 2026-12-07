@@ -1,8 +1,11 @@
 package br.edu.scoa.almoxarifado.apresentacao;
 
 import br.edu.scoa.academico.aplicacao.identidade.Sessao;
+import br.edu.scoa.academico.aplicacao.identidade.FalhaIdentidade;
 import br.edu.scoa.academico.aplicacao.identidade.ServicoIdentidade;
+import br.edu.scoa.academico.apresentacao.identidade.MensagensIdentidade;
 import br.edu.scoa.almoxarifado.aplicacao.GestaoAlmoxarifado;
+import br.edu.scoa.almoxarifado.aplicacao.GestaoEstoque;
 import br.edu.scoa.almoxarifado.aplicacao.LinhaRelatorioSaldo;
 import br.edu.scoa.almoxarifado.aplicacao.RelatoriosEstoque;
 import br.edu.scoa.almoxarifado.dominio.Localizacao;
@@ -18,6 +21,7 @@ import java.util.Objects;
 /** Consulta de saldo e cadastro de itens pelo caso de uso do Almoxarifado. */
 public final class PainelConsultaEstoque extends JPanel {
     private final GestaoAlmoxarifado gestao;
+    private final GestaoEstoque gestaoEstoque;
     private final ServicoIdentidade identidade;
     private final RelatoriosEstoque relatorios;
     private final Sessao sessao;
@@ -36,9 +40,10 @@ public final class PainelConsultaEstoque extends JPanel {
     private final JTextField estoqueMinimo = new JTextField("0", 8);
     private final JTextField estoqueMaximo = new JTextField("0", 8);
 
-    public PainelConsultaEstoque(GestaoAlmoxarifado gestao, ServicoIdentidade identidade,
+    public PainelConsultaEstoque(GestaoAlmoxarifado gestao, GestaoEstoque gestaoEstoque, ServicoIdentidade identidade,
                                  RelatoriosEstoque relatorios, Sessao sessao) {
         this.gestao = Objects.requireNonNull(gestao);
+        this.gestaoEstoque = Objects.requireNonNull(gestaoEstoque);
         this.identidade = Objects.requireNonNull(identidade);
         this.relatorios = Objects.requireNonNull(relatorios);
         this.sessao = Objects.requireNonNull(sessao);
@@ -50,6 +55,7 @@ public final class PainelConsultaEstoque extends JPanel {
         var abas = new JTabbedPane();
         abas.addTab("Produtos e saldos", painelConsulta());
         abas.addTab("Cadastrar item", painelCadastro());
+        abas.addTab("Entrada e saída", new PainelMovimentacaoEstoque(gestao, gestaoEstoque, relatorios, sessao));
         add(abas, BorderLayout.CENTER);
         add(estado, BorderLayout.SOUTH);
         atualizar();
@@ -195,6 +201,7 @@ public final class PainelConsultaEstoque extends JPanel {
         Throwable causa = erro;
         while (causa.getCause() != null) causa = causa.getCause();
         return causa instanceof SecurityException ? "Acesso permitido somente a coordenador ativo."
+                : causa instanceof FalhaIdentidade falha ? MensagensIdentidade.erro(falha)
                 : causa instanceof IllegalArgumentException ? causa.getMessage()
                 : "Não foi possível concluir a operação. Verifique o banco e tente novamente.";
     }
