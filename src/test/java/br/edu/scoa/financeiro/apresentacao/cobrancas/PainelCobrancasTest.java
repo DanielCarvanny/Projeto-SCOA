@@ -2,10 +2,15 @@ package br.edu.scoa.financeiro.apresentacao.cobrancas;
 
 import br.edu.scoa.financeiro.aplicacao.cobrancas.AcessoFinanceiro;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.ConsultarCobrancas;
+import br.edu.scoa.financeiro.aplicacao.cobrancas.ConsultarPagamentos;
+import br.edu.scoa.financeiro.aplicacao.cobrancas.RepositorioPagamentos;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.RepositorioCobrancas;
+import br.edu.scoa.financeiro.dominio.Cobranca;
+import br.edu.scoa.financeiro.dominio.Pagamento;
 import java.awt.Component;
 import java.awt.Container;
 import java.util.List;
+import java.util.Optional;
 import javax.swing.JButton;
 import javax.swing.JTextField;
 import org.junit.jupiter.api.Test;
@@ -16,11 +21,31 @@ class PainelCobrancasTest {
     void mostraConsultaSemPermitirInformarPessoa() {
         RepositorioCobrancas repositorio = pessoaId -> List.of();
         AcessoFinanceiro acesso = (usuarioId, pessoaId) -> true;
-        var painel = new PainelCobrancas(new ConsultarCobrancas(repositorio, acesso), 7, 42);
+        RepositorioPagamentos repositorioPagamentos = new RepositorioPagamentos() {
+            @Override
+            public Optional<Cobranca> consultarCobranca(long cobrancaId) {
+                return Optional.empty();
+            }
+
+            @Override
+            public List<Pagamento> listarPorCobranca(long cobrancaId) {
+                return List.of();
+            }
+
+            @Override
+            public Pagamento salvar(long usuarioId, Pagamento pagamento) {
+                return pagamento;
+            }
+        };
+        var consultarPagamentos = new ConsultarPagamentos(repositorioPagamentos, acesso);
+        var painel = new PainelCobrancas(new ConsultarCobrancas(repositorio, acesso), consultarPagamentos, 7, 42);
 
         var atualizar = buscar(painel, "atualizarCobrancas", JButton.class);
+        var verPagamentos = buscar(painel, "verPagamentosCobranca", JButton.class);
 
         assertEquals("Atualizar cobranças", atualizar.getText());
+        assertNotNull(verPagamentos);
+        assertFalse(verPagamentos.isEnabled());
         assertNull(buscar(painel, "pessoaId", JTextField.class));
         assertEquals("Minhas cobranças", ((javax.swing.JLabel) painel.getComponent(0)).getText());
     }

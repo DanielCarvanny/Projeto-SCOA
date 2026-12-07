@@ -3,6 +3,7 @@ package br.edu.scoa.financeiro.apresentacao;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.AcessoFinanceiro;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.AcessoRegistrarPagamento;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.ConsultarCobrancas;
+import br.edu.scoa.financeiro.aplicacao.cobrancas.ConsultarPagamentos;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.RegistrarPagamento;
 import br.edu.scoa.financeiro.aplicacao.contratos.AcessoContratosFinanceiros;
 import br.edu.scoa.financeiro.aplicacao.contratos.AcessoConsultaContratoFinanceiro;
@@ -35,7 +36,9 @@ public final class FabricaPainelFinanceiro {
     public PainelCobrancas criarConsultaCobrancas(long usuarioId, long pessoaId) {
         var repositorio = new RepositorioCobrancasMysql(fonte);
         var consultar = new ConsultarCobrancas(repositorio, acessoCobrancas);
-        return new PainelCobrancas(consultar, usuarioId, pessoaId);
+        var repositorioPagamentos = new RepositorioPagamentosMysql(fonte);
+        var consultarPagamentos = new ConsultarPagamentos(repositorioPagamentos, acessoCobrancas);
+        return new PainelCobrancas(consultar, consultarPagamentos, usuarioId, pessoaId);
     }
 
     public PainelContratoFinanceiro criarCadastroContrato(long usuarioId) {
