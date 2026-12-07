@@ -48,12 +48,12 @@ public final class AplicacaoAcademica {
             if(argumentos.length==1&&argumentos[0].equals("--migrar")){
                 MigracoesIdentidade.executar(banco);
                 var f=MigracoesAcademico.configurar(banco);
-                // Identidade foi instalada primeiro: baseline explícita só para o histórico acadêmico novo.
                 if(f.info().applied().length==0)MigracoesAplicacao.inicializarHistoricoAcademico(banco);
                 f.migrate();
                 MigracoesFinanceiro.executar(fonteFinanceira);
                 MigracoesAlmoxarifado.configurar(banco).migrate();
                 MigracoesAdministrativo.configurar(banco).migrate();
+                br.edu.scoa.biblioteca.infraestrutura.persistencia.MigracoesBiblioteca.executar(fonteFinanceira);
                 System.out.println("Migrações concluídas.");return;
             }
             var senhas=new SenhasPbkdf2();var repo=new RepositorioIdentidadeMysql(banco,senhas);
@@ -122,7 +122,6 @@ public final class AplicacaoAcademica {
                 return;
             }
             var identidadeAdministrativa=new AdaptadorIdentidadeParaAdministrativo(identidade);
-            // ADM-03A fica composto e pronto para uso, sem acrescentar fluxo/tela de emissão da folha.
             GestaoFolha gestaoFolha=new GestaoFolha(identidadeAdministrativa,identidadeAdministrativa,
                     new RepositorioFolhaMysql(banco),new RepositorioAdministrativoMysql(banco),Clock.systemUTC());
             var repositorioAdministrativo=new RepositorioAdministrativoMysql(banco);
@@ -205,6 +204,12 @@ public final class AplicacaoAcademica {
                         sessao->new PainelConsultaEstoque(gestaoAlmoxarifado,gestaoEstoque,retiradasPorSessao.apply(sessao),
                                 identidade,relatoriosEstoque,sessao),
                         sessao->new PainelConsultaAdministrativa(gestaoAdministrativa,sessao));
+                java.util.function.Function<Sessao,JComponent> abrirBiblioteca = sessao ->
+                        new br.edu.scoa.biblioteca.apresentacao.acervo.FabricaPainelBiblioteca(
+                                fonteFinanceira,
+                                new br.edu.scoa.biblioteca.infraestrutura.memoria.ProvedorIdentidadeSimulado(
+                                        java.util.Set.of(sessao.pessoaId()))).criarPainel();
+                painel.configurarBiblioteca(abrirBiblioteca);
                 var janela=new JFrame("SCOA — Acadêmico persistente");janela.setContentPane(painel);janela.setSize(860,780);janela.setMinimumSize(new java.awt.Dimension(800,720));janela.setLocationRelativeTo(null);janela.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
                 janela.addWindowListener(new java.awt.event.WindowAdapter(){public void windowClosing(java.awt.event.WindowEvent e){painel.encerrar();}});janela.setVisible(true);
             });
