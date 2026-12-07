@@ -55,7 +55,7 @@ class ControladorGerarCobrancaMensalTest {
                 return Optional.of(contrato);
             }
         };
-        RepositorioMensalidades mensalidades = (usuarioId, cobranca) -> {
+        RepositorioMensalidades mensalidades = (usuarioId, cobranca, memoria) -> {
             dados.usuarioId = usuarioId;
             return cobranca;
         };

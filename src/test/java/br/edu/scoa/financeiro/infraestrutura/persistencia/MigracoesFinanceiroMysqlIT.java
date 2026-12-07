@@ -64,9 +64,12 @@ class MigracoesFinanceiroMysqlIT {
     void limparDados() throws Exception {
         try (var conexao = fonte.getConnection(); var comando = conexao.createStatement()) {
             comando.execute("DROP TRIGGER IF EXISTS teste_falha_financeiro_auditoria");
+            comando.execute("DROP TRIGGER IF EXISTS teste_falha_memoria_calculo");
             comando.executeUpdate("DELETE FROM financeiro_auditoria");
             comando.executeUpdate("DELETE FROM documento_cobranca");
             comando.executeUpdate("DELETE FROM pagamento");
+            comando.executeUpdate("DELETE FROM memoria_calculo_inscricao");
+            comando.executeUpdate("DELETE FROM memoria_calculo_mensalidade");
             comando.executeUpdate("DELETE FROM cobranca");
             comando.executeUpdate("DELETE FROM modalidade_cobranca");
             comando.executeUpdate("DELETE FROM contrato_financeiro");
@@ -77,9 +80,9 @@ class MigracoesFinanceiroMysqlIT {
     void instalaTabelasFinanceirasEReexecutaSemAlteracoes() throws Exception {
         assertEquals(0, MigracoesFinanceiro.configurar(fonte).migrate().migrationsExecuted);
         try (var conexao = fonte.getConnection(); var consulta = conexao.createStatement();
-             var resultado = consulta.executeQuery("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('contrato_financeiro', 'modalidade_cobranca', 'cobranca', 'pagamento', 'documento_cobranca')")) {
+             var resultado = consulta.executeQuery("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('contrato_financeiro', 'modalidade_cobranca', 'cobranca', 'pagamento', 'documento_cobranca', 'memoria_calculo_mensalidade', 'memoria_calculo_inscricao')")) {
             resultado.next();
-            assertEquals(5, resultado.getInt(1));
+            assertEquals(7, resultado.getInt(1));
         }
     }
 
@@ -546,6 +549,83 @@ class MigracoesFinanceiroMysqlIT {
         assertEquals(SituacaoCobranca.ABERTA, repetida.situacao());
         assertEquals(1, contar("SELECT COUNT(*) FROM cobranca WHERE contrato_id = " + contrato.id()
                 + " AND competencia = '2026-12' AND origem = 'MENSALIDADE'"));
+        try (var conexao = fonte.getConnection(); var comando = conexao.prepareStatement(
+                "SELECT modalidade, tarifa, valor_base, carga_horaria FROM memoria_calculo_mensalidade WHERE cobranca_id = ?")) {
+            comando.setLong(1, primeira.id());
+            try (var resultado = comando.executeQuery()) {
+                assertTrue(resultado.next());
+                assertEquals(TipoModalidade.CARGA_HORARIA.name(), resultado.getString("modalidade"));
+                assertEquals(0, new BigDecimal("12.50").compareTo(resultado.getBigDecimal("tarifa")));
+                assertEquals(0, new BigDecimal("100.00").compareTo(resultado.getBigDecimal("valor_base")));
+                assertEquals(8, resultado.getInt("carga_horaria"));
+            }
+        }
+        assertEquals(1, contar("SELECT COUNT(*) FROM memoria_calculo_inscricao WHERE cobranca_id = "
+                + primeira.id() + " AND inscricao_id = 1 AND versao = 3"));
+    }
+
+    @Test
+    void guardaMemoriaDeContratoFixoSemInscricoesAcademicas() throws Exception {
+        var contrato = new RepositorioContratosFinanceirosMysql(fonte).salvar(7,
+                new ContratoFinanceiro(0, 42, null, LocalDate.of(2026, 1, 1), null, true,
+                        ModalidadeCobranca.fixa(new BigDecimal("250.00"), "Valor mensal")));
+        AcessoGerarCobrancaMensal acesso = (usuarioId, pessoaId) -> true;
+        ConsultaInscricoesAcademicas inscricoes = (matriculaId, periodoId) -> java.util.List.of();
+        var gerar = new GerarCobrancaMensal(new RepositorioContratosFinanceirosMysql(fonte),
+                new RepositorioCobrancasMysql(fonte), acesso, inscricoes);
+
+        var cobranca = gerar.executar(7, contrato.id(), java.time.YearMonth.of(2026, 12),
+                LocalDate.of(2026, 12, 20), null, null);
+
+        assertEquals(1, contar("SELECT COUNT(*) FROM memoria_calculo_mensalidade WHERE cobranca_id = "
+                + cobranca.id() + " AND modalidade = 'FIXA' AND tarifa = 250.00 AND valor_base = 250.00"));
+        assertEquals(0, contar("SELECT COUNT(*) FROM memoria_calculo_inscricao WHERE cobranca_id = "
+                + cobranca.id()));
+    }
+
+    @Test
+    void recusaReexecucaoQuandoInscricoesUsadasNoCalculoMudaram() throws Exception {
+        var contrato = salvarContrato();
+        var inscricaoId = new java.util.concurrent.atomic.AtomicLong(1);
+        AcessoGerarCobrancaMensal acesso = (usuarioId, pessoaId) -> true;
+        ConsultaInscricoesAcademicas inscricoes = (matriculaId, periodoId) -> java.util.List.of(
+                new InscricaoValidaFinanceira(inscricaoId.get(), matriculaId, periodoId, 104, 22, 8,
+                        SituacaoInscricaoFinanceira.ATIVA, 3));
+        var gerar = new GerarCobrancaMensal(new RepositorioContratosFinanceirosMysql(fonte),
+                new RepositorioCobrancasMysql(fonte), acesso, inscricoes);
+        var primeira = gerar.executar(7, contrato.id(), java.time.YearMonth.of(2026, 12),
+                LocalDate.of(2026, 12, 20), 10L, 2026L);
+        inscricaoId.set(2);
+
+        var falha = assertThrows(FalhaFinanceiro.class, () -> gerar.executar(7, contrato.id(),
+                java.time.YearMonth.of(2026, 12), LocalDate.of(2026, 12, 20), 10L, 2026L));
+
+        assertEquals(FalhaFinanceiro.Codigo.CONFLITO, falha.codigo());
+        assertEquals(1, contar("SELECT COUNT(*) FROM cobranca WHERE id = " + primeira.id()));
+        assertEquals(1, contar("SELECT COUNT(*) FROM memoria_calculo_inscricao WHERE cobranca_id = "
+                + primeira.id()));
+    }
+
+    @Test
+    void reverteCobrancaSeMemoriaNaoForPersistida() throws Exception {
+        var contrato = salvarContrato();
+        try (var conexao = fonte.getConnection(); var comando = conexao.createStatement()) {
+            comando.execute("CREATE TRIGGER teste_falha_memoria_calculo BEFORE INSERT ON memoria_calculo_mensalidade FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Falha de teste'");
+        }
+        AcessoGerarCobrancaMensal acesso = (usuarioId, pessoaId) -> true;
+        ConsultaInscricoesAcademicas inscricoes = (matriculaId, periodoId) -> java.util.List.of(
+                new InscricaoValidaFinanceira(1, matriculaId, periodoId, 104, 22, 8,
+                        SituacaoInscricaoFinanceira.ATIVA, 3));
+        var gerar = new GerarCobrancaMensal(new RepositorioContratosFinanceirosMysql(fonte),
+                new RepositorioCobrancasMysql(fonte), acesso, inscricoes);
+
+        var falha = assertThrows(FalhaFinanceiro.class, () -> gerar.executar(7, contrato.id(),
+                java.time.YearMonth.of(2026, 12), LocalDate.of(2026, 12, 20), 10L, 2026L));
+
+        assertEquals(FalhaFinanceiro.Codigo.INDISPONIVEL, falha.codigo());
+        assertEquals(0, contar("SELECT COUNT(*) FROM cobranca WHERE contrato_id = " + contrato.id()));
+        assertEquals(0, contar("SELECT COUNT(*) FROM memoria_calculo_mensalidade"));
+        assertEquals(0, contar("SELECT COUNT(*) FROM financeiro_auditoria WHERE entidade = 'COBRANCA'"));
     }
 
     @Test

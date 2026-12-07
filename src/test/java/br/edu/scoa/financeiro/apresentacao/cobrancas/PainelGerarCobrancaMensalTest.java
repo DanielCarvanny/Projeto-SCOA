@@ -27,7 +27,7 @@ class PainelGerarCobrancaMensalTest {
                 return Optional.empty();
             }
         };
-        RepositorioMensalidades mensalidades = (usuarioId, cobranca) -> cobranca;
+        RepositorioMensalidades mensalidades = (usuarioId, cobranca, memoria) -> cobranca;
         AcessoGerarCobrancaMensal acesso = (usuarioId, pessoaId) -> true;
         var gerar = new GerarCobrancaMensal(contratos, mensalidades, acesso,
                 (matriculaId, periodoId) -> java.util.List.of());

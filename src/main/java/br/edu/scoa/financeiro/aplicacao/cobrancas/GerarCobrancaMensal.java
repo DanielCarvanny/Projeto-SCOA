@@ -75,6 +75,6 @@ public final class GerarCobrancaMensal {
         var cobranca = new Cobranca(0, contrato.pessoaId(), contrato.id(), OrigemCobranca.MENSALIDADE,
                 competencia.toString(), vencimento, valor, valor, valor, SituacaoCobranca.ABERTA, horas,
                 memoria.tarifa(), null);
-        return mensalidades.salvar(usuarioId, cobranca);
+        return mensalidades.salvar(usuarioId, cobranca, memoria);
     }
 }

@@ -34,6 +34,7 @@ class GerarCobrancaMensalTest {
         assertEquals(cobranca.valorBruto(), cobranca.saldo());
         assertEquals(SituacaoCobranca.ABERTA, cobranca.situacao());
         assertNull(cobranca.cargaHoraria());
+        assertEquals(0, new BigDecimal("250.00").compareTo(dados.memoriaSalva.valorBase()));
     }
 
     @Test
@@ -50,6 +51,8 @@ class GerarCobrancaMensalTest {
         assertEquals(8, cobranca.cargaHoraria());
         assertEquals(0, new BigDecimal("12.50").compareTo(cobranca.tarifa()));
         assertEquals(0, new BigDecimal("100.00").compareTo(cobranca.valorLiquido()));
+        assertEquals(1, dados.memoriaSalva.cargaHoraria().inscricoes().size());
+        assertEquals(3, dados.memoriaSalva.cargaHoraria().inscricoes().getFirst().versao());
     }
 
     @Test
@@ -131,9 +134,10 @@ class GerarCobrancaMensalTest {
                 return Optional.ofNullable(contrato);
             }
         };
-        RepositorioMensalidades mensalidades = (usuarioId, cobranca) -> {
+        RepositorioMensalidades mensalidades = (usuarioId, cobranca, memoria) -> {
             dados.salvamentos++;
             dados.usuarioSalvo = usuarioId;
+            dados.memoriaSalva = memoria;
             return cobranca;
         };
         AcessoGerarCobrancaMensal acesso = (usuarioId, pessoaId) -> {
@@ -153,5 +157,6 @@ class GerarCobrancaMensalTest {
         private int salvamentos;
         private long usuarioSalvo;
         private long pessoaAutorizada;
+        private MemoriaCalculoMensalidade memoriaSalva;
     }
 }
