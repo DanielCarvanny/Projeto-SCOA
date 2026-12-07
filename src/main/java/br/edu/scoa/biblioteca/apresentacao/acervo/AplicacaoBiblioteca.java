@@ -37,6 +37,15 @@ import br.edu.scoa.biblioteca.infraestrutura.memoria.RepositorioMultasMemoria;
 import br.edu.scoa.biblioteca.aplicacao.circulacao.RenovarEmprestimo;
 import br.edu.scoa.biblioteca.aplicacao.circulacao.RepositorioRenovacoes;
 import br.edu.scoa.biblioteca.infraestrutura.memoria.RepositorioRenovacoesMemoria;
+import br.edu.scoa.biblioteca.aplicacao.circulacao.ConsultarAviso;
+import br.edu.scoa.biblioteca.aplicacao.circulacao.GerarAvisos;
+import br.edu.scoa.biblioteca.aplicacao.circulacao.RegistrarResultadoAviso;
+import br.edu.scoa.biblioteca.aplicacao.circulacao.RepositorioAvisos;
+import br.edu.scoa.biblioteca.apresentacao.circulacao.ControladorAvisos;
+import br.edu.scoa.biblioteca.apresentacao.circulacao.PainelAvisos;
+import br.edu.scoa.biblioteca.apresentacao.circulacao.ControladorRelatorios;
+import br.edu.scoa.biblioteca.apresentacao.circulacao.PainelRelatorios;
+import br.edu.scoa.biblioteca.infraestrutura.memoria.RepositorioAvisosMemoria;
 import java.math.BigDecimal;
 public final class AplicacaoBiblioteca {
     private AplicacaoBiblioteca() { }
@@ -48,6 +57,7 @@ public final class AplicacaoBiblioteca {
         RepositorioReservas reservas = new RepositorioReservasMemoria();
         RepositorioMultas multas = new RepositorioMultasMemoria();
         RepositorioRenovacoes renovacoes = new RepositorioRenovacoesMemoria();
+        RepositorioAvisos avisos = new RepositorioAvisosMemoria();
         Clock relogio = Clock.systemDefaultZone();
         ControladorObras controladorObras = new ControladorObras(
                 new CadastrarObra(obras), new ConsultarObra(obras));
@@ -68,6 +78,12 @@ public final class AplicacaoBiblioteca {
                 new GerarMultaAtraso(multas, emprestimos, new BigDecimal("1.00"), relogio),
                 new RegistrarMultaDano(multas, emprestimos, relogio),
                 new ConsultarMulta(multas));
+        ControladorAvisos controladorAvisos = new ControladorAvisos(
+                new GerarAvisos(avisos, emprestimos, 3, relogio),
+                new RegistrarResultadoAviso(avisos),
+                new ConsultarAviso(avisos));
+        ControladorRelatorios controladorRelatorios = new ControladorRelatorios(
+                new ConsultarEmprestimo(emprestimos), new ConsultarMulta(multas), relogio);
         SwingUtilities.invokeLater(() -> {
             DialogosObra dialogos = new DialogosJOptionPane();
             JTabbedPane abas = new JTabbedPane();
@@ -77,6 +93,9 @@ public final class AplicacaoBiblioteca {
             abas.addTab("Autores", new PainelAutores(controladorAutores, dialogos));
             abas.addTab("Reservas", new PainelReservas(controladorReservas, dialogos));
             abas.addTab("Multas", new PainelMultas(controladorMultas, dialogos));
+            abas.addTab("Avisos", new PainelAvisos(controladorAvisos, dialogos));
+            abas.addTab("Relatorios", new PainelRelatorios(controladorRelatorios, dialogos));
+            abas.addTab("Ajuda", new PainelAjuda());
             JFrame janela = new JFrame("SCOA - Biblioteca");
             janela.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
             janela.setContentPane(abas);
