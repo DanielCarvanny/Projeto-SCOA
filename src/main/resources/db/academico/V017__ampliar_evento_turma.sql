@@ -1,0 +1,1 @@
+ALTER TABLE turma_auditoria MODIFY COLUMN evento VARCHAR(40) NOT NULL;

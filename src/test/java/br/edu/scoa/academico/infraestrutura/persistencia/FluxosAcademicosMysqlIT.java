@@ -50,7 +50,7 @@ class FluxosAcademicosMysqlIT {
         org.flywaydb.core.Flyway.configure().configuration(flyway.getConfiguration()).target("11").load().migrate();
         assertEquals("011", flyway.info().current().getVersion().getVersion());
         flyway.migrate();
-        assertEquals("015", flyway.info().current().getVersion().getVersion());
+        assertEquals("016", flyway.info().current().getVersion().getVersion());
     }
 
     @Test void avaliacoesNotasAutorizacaoAuditoriaIdempotenciaElegibilidadeEResultadoFinal() throws Exception {
@@ -273,6 +273,36 @@ class FluxosAcademicosMysqlIT {
                     .getFirst().lancamentos().getFirst().nota().orElseThrow().valor(), "Nota histórica permanece no histórico acadêmico.");
         } finally {
             limparFixtureAvaliacoes(banco, ids, avaliacaoId);
+        }
+    }
+
+    @Test void rematriculaPersisteUmaConfirmacaoPorMatriculaEPeriodo() throws Exception {
+        var ids = new long[15];
+        long autor = 910_000_502L;
+        var repositorio = new RepositorioRematriculasMysql(banco);
+        try {
+            prepararFixtureAvaliacoes(banco, ids, autor, 910_000_501L);
+            var instante = Instant.parse("2026-11-24T12:00:00Z");
+            var primeira = new br.edu.scoa.academico.aplicacao.rematriculas.GestaoRematricula.Confirmacao(
+                    ids[9], ids[7], UUID.randomUUID(), autor, instante);
+            assertEquals(primeira, repositorio.registrar(primeira));
+            assertEquals(primeira, repositorio.registrar(primeira));
+            var repetida = new br.edu.scoa.academico.aplicacao.rematriculas.GestaoRematricula.Confirmacao(
+                    ids[9], ids[7], UUID.randomUUID(), autor, instante);
+            assertEquals(primeira, repositorio.registrar(repetida));
+            assertEquals(primeira, repositorio.consultar(ids[9], ids[7]).orElseThrow());
+            var operacaoReutilizada = new br.edu.scoa.academico.aplicacao.rematriculas.GestaoRematricula.Confirmacao(
+                    ids[13], ids[7], primeira.operacao(), autor, instante);
+            assertThrows(br.edu.scoa.academico.aplicacao.rematriculas.GestaoRematricula.Falha.class,
+                    () -> repositorio.registrar(operacaoReutilizada));
+        } finally {
+            try (var c = banco.abrir(); var q = c.prepareStatement("DELETE FROM rematricula WHERE matricula_id = ? AND periodo_id = ?")) {
+                q.setLong(1, ids[9]);
+                q.setLong(2, ids[7]);
+                q.executeUpdate();
+            } finally {
+                limparFixtureAvaliacoes(banco, ids);
+            }
         }
     }
 

@@ -46,6 +46,14 @@ public final class AplicacaoAcademica {
                                 banco,identidade,sessao,alunos,professores,dialogos),
                         sessao->br.edu.scoa.academico.apresentacao.boletins.ModuloBoletimMysql.abrir(
                                 banco,identidade,sessao,alunos,professores,dialogos));
+                br.edu.scoa.academico.aplicacao.rematriculas.AvaliarImpedimentosRematricula.Consulta indisponivel =
+                        pessoaId -> { throw new br.edu.scoa.academico.aplicacao.rematriculas.AvaliarImpedimentosRematricula.Indisponivel(null); };
+                var impedimentos = new br.edu.scoa.academico.aplicacao.rematriculas.AvaliarImpedimentosRematricula(indisponivel, indisponivel);
+                var rematriculas = new br.edu.scoa.academico.aplicacao.rematriculas.GestaoRematricula(identidade,
+                        new RepositorioMatriculasMysql(banco), alunos, new RepositorioPeriodosMysql(banco),
+                        impedimentos, new RepositorioRematriculasMysql(banco), Clock.systemUTC());
+                painel.configurarRematricula(sessao ->
+                        new br.edu.scoa.academico.apresentacao.rematriculas.PainelRematricula(rematriculas, sessao));
                 var janela=new JFrame("SCOA — Acadêmico persistente");janela.setContentPane(painel);janela.setSize(860,780);janela.setMinimumSize(new java.awt.Dimension(800,720));janela.setLocationRelativeTo(null);janela.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
                 janela.addWindowListener(new java.awt.event.WindowAdapter(){public void windowClosing(java.awt.event.WindowEvent e){painel.encerrar();}});janela.setVisible(true);
             });
