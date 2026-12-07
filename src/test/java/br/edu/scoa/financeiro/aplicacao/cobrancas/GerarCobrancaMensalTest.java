@@ -140,7 +140,7 @@ class GerarCobrancaMensalTest {
             dados.pessoaAutorizada = pessoaId;
             return autorizado;
         };
-        return new GerarCobrancaMensal(contratos, mensalidades, acesso);
+        return new GerarCobrancaMensal(contratos, mensalidades, acesso, (matriculaId, periodoId) -> java.util.List.of());
     }
 
     private ContratoFinanceiro contrato(ModalidadeCobranca modalidade, LocalDate inicio, LocalDate fim,

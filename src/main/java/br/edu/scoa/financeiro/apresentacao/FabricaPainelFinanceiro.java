@@ -1,6 +1,7 @@
 package br.edu.scoa.financeiro.apresentacao;
 
 import br.edu.scoa.financeiro.aplicacao.cobrancas.AcessoFinanceiro;
+import br.edu.scoa.financeiro.aplicacao.cobrancas.AcessoGerarCobrancaMensal;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.AcessoRegistrarDocumentoCobranca;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.AcessoRegistrarPagamento;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.ConsultarCobrancas;
@@ -8,6 +9,8 @@ import br.edu.scoa.financeiro.aplicacao.cobrancas.ConsultarDocumentosCobranca;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.ConsultarPagamentos;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.RegistrarPagamento;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.RegistrarDocumentoCobranca;
+import br.edu.scoa.financeiro.aplicacao.cobrancas.GerarCobrancaMensal;
+import br.edu.scoa.financeiro.aplicacao.academico.ConsultaInscricoesAcademicas;
 import br.edu.scoa.financeiro.aplicacao.contratos.AcessoContratosFinanceiros;
 import br.edu.scoa.financeiro.aplicacao.contratos.AcessoConsultaContratoFinanceiro;
 import br.edu.scoa.financeiro.aplicacao.contratos.ConsultarContratoFinanceiro;
@@ -17,6 +20,8 @@ import br.edu.scoa.financeiro.apresentacao.cobrancas.ControladorPagamentos;
 import br.edu.scoa.financeiro.apresentacao.cobrancas.ControladorDocumentoCobranca;
 import br.edu.scoa.financeiro.apresentacao.cobrancas.PainelPagamentos;
 import br.edu.scoa.financeiro.apresentacao.cobrancas.PainelDocumentoCobranca;
+import br.edu.scoa.financeiro.apresentacao.cobrancas.ControladorGerarCobrancaMensal;
+import br.edu.scoa.financeiro.apresentacao.cobrancas.PainelGerarCobrancaMensal;
 import br.edu.scoa.financeiro.apresentacao.contratos.ControladorContratosFinanceiros;
 import br.edu.scoa.financeiro.apresentacao.contratos.ControladorConsultaContratoFinanceiro;
 import br.edu.scoa.financeiro.apresentacao.contratos.PainelConsultaContratoFinanceiro;
@@ -79,5 +84,14 @@ public final class FabricaPainelFinanceiro {
         var registrar = new RegistrarDocumentoCobranca(cobrancas, documentos, acesso);
         var controlador = new ControladorDocumentoCobranca(registrar, usuarioId);
         return new PainelDocumentoCobranca(controlador);
+    }
+
+    public PainelGerarCobrancaMensal criarGeracaoMensal(long usuarioId, AcessoGerarCobrancaMensal acesso,
+            ConsultaInscricoesAcademicas inscricoes) {
+        var contratos = new RepositorioContratosFinanceirosMysql(fonte);
+        var mensalidades = new RepositorioCobrancasMysql(fonte);
+        var gerar = new GerarCobrancaMensal(contratos, mensalidades, acesso, inscricoes);
+        var controlador = new ControladorGerarCobrancaMensal(gerar, usuarioId);
+        return new PainelGerarCobrancaMensal(controlador);
     }
 }

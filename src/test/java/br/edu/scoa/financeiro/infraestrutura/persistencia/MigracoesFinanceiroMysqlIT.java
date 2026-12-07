@@ -9,7 +9,7 @@ import br.edu.scoa.financeiro.aplicacao.cobrancas.ConsultarCobrancas;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.ConsultarDocumentosCobranca;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.GerarCobrancaMensal;
 import br.edu.scoa.financeiro.aplicacao.academico.InscricaoValidaFinanceira;
-import br.edu.scoa.financeiro.aplicacao.academico.MemoriaCargaHoraria;
+import br.edu.scoa.financeiro.aplicacao.academico.ConsultaInscricoesAcademicas;
 import br.edu.scoa.financeiro.aplicacao.academico.SituacaoInscricaoFinanceira;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.RegistrarPagamento;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.RegistrarDocumentoCobranca;
@@ -529,15 +529,16 @@ class MigracoesFinanceiroMysqlIT {
     void geraMensalidadePersistidaComMemoriaDeCargaEReexecutaSemDuplicar() throws Exception {
         var contrato = salvarContrato();
         AcessoGerarCobrancaMensal acesso = (usuarioId, pessoaId) -> usuarioId == 7 && pessoaId == 42;
+        ConsultaInscricoesAcademicas inscricoes = (matriculaId, periodoId) -> java.util.List.of(
+                new InscricaoValidaFinanceira(
+                        1, matriculaId, periodoId, 104, 22, 8, SituacaoInscricaoFinanceira.ATIVA, 3));
         var gerar = new GerarCobrancaMensal(new RepositorioContratosFinanceirosMysql(fonte),
-                new RepositorioCobrancasMysql(fonte), acesso);
-        var carga = new MemoriaCargaHoraria(8, java.util.List.of(new InscricaoValidaFinanceira(
-                1, 10, 2026, 104, 22, 8, SituacaoInscricaoFinanceira.ATIVA, 3)));
+                new RepositorioCobrancasMysql(fonte), acesso, inscricoes);
 
         var primeira = gerar.executar(7, contrato.id(), java.time.YearMonth.of(2026, 12),
-                LocalDate.of(2026, 12, 20), carga);
+                LocalDate.of(2026, 12, 20), 10L, 2026L);
         var repetida = gerar.executar(7, contrato.id(), java.time.YearMonth.of(2026, 12),
-                LocalDate.of(2026, 12, 20), carga);
+                LocalDate.of(2026, 12, 20), 10L, 2026L);
 
         assertEquals(primeira.id(), repetida.id());
         assertEquals(0, new BigDecimal("100.00").compareTo(repetida.valorLiquido()));
