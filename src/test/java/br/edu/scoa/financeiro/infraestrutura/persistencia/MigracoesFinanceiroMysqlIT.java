@@ -8,11 +8,13 @@ import br.edu.scoa.financeiro.aplicacao.cobrancas.RegistrarPagamento;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.RepositorioCobrancas;
 import br.edu.scoa.financeiro.aplicacao.contratos.AcessoContratosFinanceiros;
 import br.edu.scoa.financeiro.aplicacao.contratos.RegistrarContratoFinanceiro;
+import br.edu.scoa.financeiro.dominio.Cobranca;
 import br.edu.scoa.financeiro.dominio.ContratoFinanceiro;
+import br.edu.scoa.financeiro.dominio.DocumentoCobranca;
 import br.edu.scoa.financeiro.dominio.FalhaFinanceiro;
 import br.edu.scoa.financeiro.dominio.FormaPagamento;
 import br.edu.scoa.financeiro.dominio.ModalidadeCobranca;
-import br.edu.scoa.financeiro.dominio.Cobranca;
+import br.edu.scoa.financeiro.dominio.NaturezaDocumento;
 import br.edu.scoa.financeiro.dominio.OrigemCobranca;
 import br.edu.scoa.financeiro.dominio.Pagamento;
 import br.edu.scoa.financeiro.dominio.SituacaoCobranca;
@@ -103,6 +105,54 @@ class MigracoesFinanceiroMysqlIT {
         assertThrows(SQLException.class, () -> inserirDocumento(cobranca.id(), "DEMO-FIN-003",
                 "SIMULADO", "2026-12-01", "2026-12-20"));
         assertEquals(1, contar("SELECT COUNT(*) FROM documento_cobranca"));
+    }
+
+    @Test
+    void salvaDocumentoDeFormaIdempotenteEListaPorEmissao() throws Exception {
+        var contrato = salvarContrato();
+        var cobranca = new RepositorioCobrancasMysql(fonte).salvar(7,
+                mensalidade(contrato.id(), new BigDecimal("100.00")));
+        var repositorio = new RepositorioDocumentosCobrancaMysql(fonte);
+        var primeiro = new DocumentoCobranca(0, cobranca.id(), "DEMO-PERSIST-001",
+                LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 20),
+                new BigDecimal("100.00"), NaturezaDocumento.DEMONSTRATIVO);
+        var segundo = new DocumentoCobranca(0, cobranca.id(), "DEMO-PERSIST-002",
+                LocalDate.of(2026, 12, 5), LocalDate.of(2026, 12, 20),
+                new BigDecimal("100.00"), NaturezaDocumento.DEMONSTRATIVO);
+
+        var salvo = repositorio.salvar(7, primeiro);
+        var repetido = repositorio.salvar(7, primeiro);
+        repositorio.salvar(7, segundo);
+        var alterado = new DocumentoCobranca(0, cobranca.id(), "DEMO-PERSIST-001",
+                LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 20),
+                new BigDecimal("90.00"), NaturezaDocumento.DEMONSTRATIVO);
+        var falha = assertThrows(FalhaFinanceiro.class, () -> repositorio.salvar(7, alterado));
+        var documentos = repositorio.listarPorCobranca(cobranca.id());
+
+        assertEquals(salvo.id(), repetido.id());
+        assertEquals(FalhaFinanceiro.Codigo.CONFLITO, falha.codigo());
+        assertEquals(2, documentos.size());
+        assertEquals("DEMO-PERSIST-001", documentos.getFirst().codigoBarras());
+        assertEquals(2, contar("SELECT COUNT(*) FROM financeiro_auditoria WHERE entidade = 'DOCUMENTO_COBRANCA'"));
+    }
+
+    @Test
+    void reverteDocumentoQuandoAuditoriaFalha() throws Exception {
+        var contrato = salvarContrato();
+        var cobranca = new RepositorioCobrancasMysql(fonte).salvar(7,
+                mensalidade(contrato.id(), new BigDecimal("100.00")));
+        try (var conexao = fonte.getConnection(); var comando = conexao.createStatement()) {
+            comando.execute("CREATE TRIGGER teste_falha_financeiro_auditoria BEFORE INSERT ON financeiro_auditoria FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Falha de teste'");
+        }
+        var documento = new DocumentoCobranca(0, cobranca.id(), "DEMO-PERSIST-ROLLBACK",
+                LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 20),
+                new BigDecimal("100.00"), NaturezaDocumento.DEMONSTRATIVO);
+
+        var falha = assertThrows(FalhaFinanceiro.class,
+                () -> new RepositorioDocumentosCobrancaMysql(fonte).salvar(7, documento));
+
+        assertEquals(FalhaFinanceiro.Codigo.INDISPONIVEL, falha.codigo());
+        assertEquals(0, contar("SELECT COUNT(*) FROM documento_cobranca"));
     }
 
     @Test
