@@ -6,6 +6,8 @@ import br.edu.scoa.fundacao.persistencia.ConfiguracaoBanco;
 import java.sql.*;
 import java.time.*;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Supplier;
 
 public final class RepositorioRetiradasMysql implements RepositorioRetiradas {
@@ -111,6 +113,21 @@ public final class RepositorioRetiradasMysql implements RepositorioRetiradas {
     @Override
     public RetiradaMaterial devolver(long retiradaId, int quantidade, long autor, Instant instante, String origem, String operacao) {
         return repetirDeadlock(() -> devolverUmaVez(retiradaId, quantidade, autor, instante, origem, operacao));
+    }
+
+    @Override
+    public List<RetiradaMaterial> listarPendentes() {
+        String sql = "SELECT r.id,r.produto_id,r.responsavel_id,r.quantidade,r.quantidade_devolvida," +
+                "r.data_retirada,r.prazo_devolucao,r.usuario_autor_id,r.instante_utc,r.origem,r.operacao_id,p.tipo " +
+                "FROM retirada_material r JOIN produto p ON p.id=r.produto_id " +
+                "WHERE r.quantidade_devolvida < r.quantidade ORDER BY r.prazo_devolucao,r.id";
+        try (var c = banco.abrir(); var q = c.prepareStatement(sql); var r = q.executeQuery()) {
+            var pendentes = new ArrayList<RetiradaMaterial>();
+            while (r.next()) pendentes.add(map(r));
+            return List.copyOf(pendentes);
+        } catch (SQLException e) {
+            throw falha(e);
+        }
     }
 
     private RetiradaMaterial devolverUmaVez(long retiradaId, int quantidade, long autor, Instant instante, String origem, String operacao) {

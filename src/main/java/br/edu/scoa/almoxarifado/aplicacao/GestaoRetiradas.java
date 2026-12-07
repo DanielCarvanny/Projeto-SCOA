@@ -2,6 +2,7 @@ package br.edu.scoa.almoxarifado.aplicacao;
 
 import br.edu.scoa.almoxarifado.dominio.RetiradaMaterial;
 import java.time.*;
+import java.util.List;
 
 public final class GestaoRetiradas {
     private static final ZoneId FUSO_INSTITUCIONAL = ZoneId.of("America/Sao_Paulo");
@@ -21,6 +22,11 @@ public final class GestaoRetiradas {
         long autor=identidade.exigirCoordenadorAtivo(sessao);
         if (quantidade<=0) throw new IllegalArgumentException("Quantidade de devolução inválida.");
         return repositorio.devolver(retirada,quantidade,autor,clock.instant(),origem,normalizarOperacao(operacaoId));
+    }
+
+    public List<RetiradaMaterial> listarPendentes(Object sessao) {
+        identidade.exigirCoordenadorAtivo(sessao);
+        return repositorio.listarPendentes();
     }
 
     private static String normalizarOperacao(String operacaoId) {

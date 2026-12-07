@@ -6,6 +6,7 @@ import br.edu.scoa.academico.aplicacao.identidade.ServicoIdentidade;
 import br.edu.scoa.academico.apresentacao.identidade.MensagensIdentidade;
 import br.edu.scoa.almoxarifado.aplicacao.GestaoAlmoxarifado;
 import br.edu.scoa.almoxarifado.aplicacao.GestaoEstoque;
+import br.edu.scoa.almoxarifado.aplicacao.GestaoRetiradas;
 import br.edu.scoa.almoxarifado.aplicacao.LinhaRelatorioSaldo;
 import br.edu.scoa.almoxarifado.aplicacao.RelatoriosEstoque;
 import br.edu.scoa.almoxarifado.dominio.Localizacao;
@@ -22,6 +23,7 @@ import java.util.Objects;
 public final class PainelConsultaEstoque extends JPanel {
     private final GestaoAlmoxarifado gestao;
     private final GestaoEstoque gestaoEstoque;
+    private final GestaoRetiradas gestaoRetiradas;
     private final ServicoIdentidade identidade;
     private final RelatoriosEstoque relatorios;
     private final Sessao sessao;
@@ -40,10 +42,12 @@ public final class PainelConsultaEstoque extends JPanel {
     private final JTextField estoqueMinimo = new JTextField("0", 8);
     private final JTextField estoqueMaximo = new JTextField("0", 8);
 
-    public PainelConsultaEstoque(GestaoAlmoxarifado gestao, GestaoEstoque gestaoEstoque, ServicoIdentidade identidade,
+    public PainelConsultaEstoque(GestaoAlmoxarifado gestao, GestaoEstoque gestaoEstoque,
+                                 GestaoRetiradas gestaoRetiradas, ServicoIdentidade identidade,
                                  RelatoriosEstoque relatorios, Sessao sessao) {
         this.gestao = Objects.requireNonNull(gestao);
         this.gestaoEstoque = Objects.requireNonNull(gestaoEstoque);
+        this.gestaoRetiradas = Objects.requireNonNull(gestaoRetiradas);
         this.identidade = Objects.requireNonNull(identidade);
         this.relatorios = Objects.requireNonNull(relatorios);
         this.sessao = Objects.requireNonNull(sessao);
@@ -56,6 +60,7 @@ public final class PainelConsultaEstoque extends JPanel {
         abas.addTab("Produtos e saldos", painelConsulta());
         abas.addTab("Cadastrar item", painelCadastro());
         abas.addTab("Entrada e saída", new PainelMovimentacaoEstoque(gestao, gestaoEstoque, relatorios, sessao));
+        abas.addTab("Retiradas e devoluções", new PainelRetiradas(gestao, gestaoRetiradas, identidade, sessao));
         add(abas, BorderLayout.CENTER);
         add(estado, BorderLayout.SOUTH);
         atualizar();

@@ -53,5 +53,6 @@ class GestaoRetiradasTest {
         LocalDate hoje; RetiradaMaterial resultado;
         public RetiradaMaterial retirar(long p,long r,int q,LocalDate d,LocalDate prazo,long a,Instant i,String o,String op,LocalDate h){hoje=h;return new RetiradaMaterial(1,p,r,q,0,d,prazo,a,i,o,op,"MATERIAL_CONSUMO");}
         public RetiradaMaterial devolver(long id,int q,long a,Instant i,String o,String op){if(resultado.pendente()<q)throw new IllegalArgumentException();resultado=new RetiradaMaterial(id,resultado.produtoId(),resultado.responsavelId(),resultado.quantidade(),resultado.quantidadeDevolvida()+q,resultado.dataRetirada(),resultado.prazoDevolucao(),a,i,o,op,resultado.tipoProduto());return resultado;}
+        public java.util.List<RetiradaMaterial> listarPendentes(){return resultado==null?java.util.List.of():java.util.List.of(resultado);}
     }
 }
