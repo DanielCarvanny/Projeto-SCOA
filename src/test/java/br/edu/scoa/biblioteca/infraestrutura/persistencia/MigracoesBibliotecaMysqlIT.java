@@ -33,6 +33,9 @@ class MigracoesBibliotecaMysqlIT {
         try (var conexao = fonte.getConnection()) {
             assertEquals("scoa_test", conexao.getCatalog());
         }
+        try (var conexao = fonte.getConnection(); var comando = conexao.createStatement()) {
+            comando.execute("CREATE TABLE tabela_preexistente (id INT NOT NULL PRIMARY KEY)");
+        }
         MigracoesBiblioteca.executar(fonte);
     }
     @BeforeEach
@@ -57,6 +60,11 @@ class MigracoesBibliotecaMysqlIT {
              var resultado = consulta.executeQuery("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('obra', 'autor', 'autor_obra', 'exemplar', 'emprestimo', 'reserva', 'multa', 'renovacao', 'aviso', 'atendimento')")) {
             resultado.next();
             assertEquals(10, resultado.getInt(1));
+        }
+        try (var conexao = fonte.getConnection(); var consulta = conexao.createStatement();
+             var resultado = consulta.executeQuery("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'tabela_preexistente'")) {
+            resultado.next();
+            assertEquals(1, resultado.getInt(1));
         }
     }
     @Test
