@@ -25,6 +25,10 @@ import br.edu.scoa.almoxarifado.infraestrutura.persistencia.RepositorioAlmoxarif
 import br.edu.scoa.almoxarifado.infraestrutura.persistencia.RepositorioRelatoriosEstoqueMysql;
 import br.edu.scoa.almoxarifado.apresentacao.PainelConsultaEstoque;
 import br.edu.scoa.administrativo.apresentacao.PainelConsultaAdministrativa;
+import br.edu.scoa.academico.dominio.matriculas.SituacaoMatricula;
+import br.edu.scoa.financeiro.aplicacao.academico.InscricaoValidaFinanceira;
+import br.edu.scoa.financeiro.aplicacao.academico.SituacaoInscricaoFinanceira;
+import br.edu.scoa.financeiro.dominio.FalhaFinanceiro;
 import java.time.Clock;
 import java.util.Arrays;
 import java.util.Map;
@@ -44,12 +48,12 @@ public final class AplicacaoAcademica {
             if(argumentos.length==1&&argumentos[0].equals("--migrar")){
                 MigracoesIdentidade.executar(banco);
                 var f=MigracoesAcademico.configurar(banco);
-                // Identidade foi instalada primeiro: baseline explícita só para o histórico acadêmico novo.
                 if(f.info().applied().length==0)MigracoesAplicacao.inicializarHistoricoAcademico(banco);
                 f.migrate();
                 MigracoesFinanceiro.executar(fonteFinanceira);
                 MigracoesAlmoxarifado.configurar(banco).migrate();
                 MigracoesAdministrativo.configurar(banco).migrate();
+                br.edu.scoa.biblioteca.infraestrutura.persistencia.MigracoesBiblioteca.executar(fonteFinanceira);
                 System.out.println("Migrações concluídas.");return;
             }
             var senhas=new SenhasPbkdf2();var repo=new RepositorioIdentidadeMysql(banco,senhas);
@@ -118,7 +122,6 @@ public final class AplicacaoAcademica {
                 return;
             }
             var identidadeAdministrativa=new AdaptadorIdentidadeParaAdministrativo(identidade);
-            // ADM-03A fica composto e pronto para uso, sem acrescentar fluxo/tela de emissão da folha.
             GestaoFolha gestaoFolha=new GestaoFolha(identidadeAdministrativa,identidadeAdministrativa,
                     new RepositorioFolhaMysql(banco),new RepositorioAdministrativoMysql(banco),Clock.systemUTC());
             var repositorioAdministrativo=new RepositorioAdministrativoMysql(banco);
@@ -143,47 +146,74 @@ public final class AplicacaoAcademica {
             var alunos=new RepositorioAlunosMysql(banco);var professores=new RepositorioProfessoresMysql(banco);
             SwingUtilities.invokeLater(()->{
                 var dialogos=new DialogosJOptionPane();
+                java.util.function.BiFunction<Sessao,br.edu.scoa.academico.dominio.identidade.Conta,JComponent> abrirFinanceiro=(sessao,conta)->{
+                    var acesso=new AcessoFinanceiroAutenticado(identidade,sessao);
+                    ConsultaInscricoesAcademicas consultaInscricoes=(matriculaId,periodoId)->{
+                        var matricula=new RepositorioMatriculasMysql(banco).consultar(matriculaId)
+                                .orElseThrow(()->new FalhaFinanceiro(FalhaFinanceiro.Codigo.NAO_ENCONTRADO));
+                        if(matricula.situacao()!=SituacaoMatricula.ATIVA)return java.util.List.of();
+                        var inscricoes=new RepositorioInscricoesMysql(banco);
+                        var turmas=new RepositorioTurmasMysql(banco);
+                        var catalogo=new RepositorioCatalogoMysql(banco);
+                        var resultado=new java.util.ArrayList<InscricaoValidaFinanceira>();
+                        for(var inscricao:inscricoes.ativasPorMatricula(matriculaId)){
+                            var turma=turmas.consultarTurma(inscricao.turmaId())
+                                    .orElseThrow(()->new FalhaFinanceiro(FalhaFinanceiro.Codigo.INDISPONIVEL));
+                            if(turma.periodoId()!=periodoId)continue;
+                            var disciplina=catalogo.consultar(
+                                    br.edu.scoa.academico.aplicacao.curriculo.TipoCatalogo.DISCIPLINA,turma.disciplinaId())
+                                    .orElseThrow(()->new FalhaFinanceiro(FalhaFinanceiro.Codigo.INDISPONIVEL));
+                            resultado.add(new InscricaoValidaFinanceira(inscricao.id(),matriculaId,periodoId,
+                                    matricula.alunoId(),disciplina.id(),disciplina.cargaHoraria(),
+                                    SituacaoInscricaoFinanceira.ATIVA,inscricao.revisao()));
+                        }
+                        return java.util.List.copyOf(resultado);
+                    };
+                    return new FabricaPainelFinanceiro(fonteFinanceira,acesso,acesso).criarPainel(
+                            sessao.usuarioId(),conta.pessoaId(),acesso,acesso,consultaInscricoes,acesso,acesso,acesso);
+                };
                 java.util.function.BiFunction<Sessao,Boolean,JComponent> abrirAcademico=(sessao,aluno)->{
                     var acesso=new AcessoAcademicoAutenticado(identidade,sessao,alunos,professores);long autor=sessao.usuarioId();
                     if(!aluno)return new FluxoProfessores(new GestaoProfessores(autor,acesso,acesso,acesso,professores),dialogos,"SCOA · MySQL · operador autenticado");
                     var cadastrar=new CadastrarAluno(acesso,alunos);var consultar=new ConsultarAluno(acesso,alunos);
                     return new FluxoAlunos(new CadastroAlunoPorCpf(autor,acesso,acesso,cadastrar),new ControladorAlunos(autor,cadastrar,consultar,new AtualizarAluno(acesso,alunos)),dialogos,"SCOA · MySQL · operador autenticado",new GestaoFichaAluno(autor,consultar,acesso,acesso));
                 };
-                java.util.function.BiFunction<Sessao,br.edu.scoa.academico.aplicacao.curriculo.TipoCatalogo,JComponent> abrirCatalogo=(sessao,tipo)->new br.edu.scoa.academico.apresentacao.curriculo.FluxoCatalogo(new br.edu.scoa.academico.aplicacao.curriculo.GestaoCatalogo(identidade,sessao,new RepositorioCatalogoMysql(banco),Clock.systemUTC()),tipo,dialogos);
-                java.util.function.Function<Sessao,JComponent> abrirMatrizes=sessao->new br.edu.scoa.academico.apresentacao.curriculo.FluxoMatrizes(new br.edu.scoa.academico.aplicacao.curriculo.GestaoMatrizes(identidade,sessao,new RepositorioMatrizesMysql(banco),new RepositorioCatalogoMysql(banco),Clock.systemUTC()),dialogos);
-                java.util.function.Function<Sessao,JComponent> abrirPeriodos=sessao->new br.edu.scoa.academico.apresentacao.curriculo.FluxoPeriodos(new br.edu.scoa.academico.aplicacao.curriculo.GestaoPeriodos(identidade,sessao,new RepositorioPeriodosMysql(banco),Clock.systemUTC()),dialogos);
-                java.util.function.Function<Sessao,JComponent> abrirTurmas=sessao->new br.edu.scoa.academico.apresentacao.turmas.FluxoTurmas(new br.edu.scoa.academico.aplicacao.turmas.GestaoTurmas(identidade,sessao,new RepositorioTurmasMysql(banco),new RepositorioPeriodosMysql(banco),new RepositorioCatalogoMysql(banco),professores,Clock.systemUTC()),dialogos);
-                java.util.function.BiFunction<Sessao,br.edu.scoa.academico.dominio.identidade.Conta,JComponent> abrirFinanceiro=(sessao,conta)->{
-                    var acesso=new AcessoFinanceiroAutenticado(identidade,sessao);
-                    var fabrica=new FabricaPainelFinanceiro(fonteFinanceira,acesso,acesso);
-                    if(conta.perfil()==Perfil.COORDENADOR){
-                        ConsultaInscricoesAcademicas inscricoes=(matriculaId,periodoId)->{
-                            throw new br.edu.scoa.financeiro.dominio.FalhaFinanceiro(br.edu.scoa.financeiro.dominio.FalhaFinanceiro.Codigo.INDISPONIVEL,"consulta de inscrições acadêmicas não integrada");
-                        };
-                        return fabrica.criarPainel(sessao.usuarioId(),sessao.pessoaId(),acesso,acesso,inscricoes,acesso,acesso,acesso);
-                    }
-                    if(conta.perfil()==Perfil.ALUNO)return fabrica.criarConsultaCobrancas(sessao.usuarioId(),sessao.pessoaId());
-                    var semAcesso=new JPanel(new java.awt.BorderLayout());
-                    semAcesso.add(new JLabel("Seu perfil ainda não tem acesso ao Financeiro."),java.awt.BorderLayout.NORTH);
-                    return semAcesso;
-                };
-                java.util.function.Function<Sessao,JComponent> abrirAlmoxarifado=sessao->new PainelConsultaEstoque(
-                        gestaoAlmoxarifado,gestaoEstoque,retiradasPorSessao.apply(sessao),identidade,relatoriosEstoque,sessao);
-                java.util.function.Function<Sessao,JComponent> abrirAdministrativo=sessao->new PainelConsultaAdministrativa(gestaoAdministrativa,sessao);
-                var painel=new PainelIdentidade(identidade,dialogos,abrirAcademico,abrirCatalogo,abrirMatrizes,abrirPeriodos,abrirTurmas,abrirFinanceiro,abrirAlmoxarifado,abrirAdministrativo);
-
+                var painel=new PainelIdentidade(identidade,dialogos,abrirAcademico,
+                        (sessao,tipo)->new br.edu.scoa.academico.apresentacao.curriculo.FluxoCatalogo(
+                                new br.edu.scoa.academico.aplicacao.curriculo.GestaoCatalogo(
+                                        identidade,sessao,new RepositorioCatalogoMysql(banco),Clock.systemUTC()),tipo,dialogos),
+                        sessao->new br.edu.scoa.academico.apresentacao.curriculo.FluxoMatrizes(
+                                new br.edu.scoa.academico.aplicacao.curriculo.GestaoMatrizes(
+                                        identidade,sessao,new RepositorioMatrizesMysql(banco),new RepositorioCatalogoMysql(banco),Clock.systemUTC()),dialogos),
+                        sessao->new br.edu.scoa.academico.apresentacao.curriculo.FluxoPeriodos(
+                                new br.edu.scoa.academico.aplicacao.curriculo.GestaoPeriodos(
+                                        identidade,sessao,new RepositorioPeriodosMysql(banco),Clock.systemUTC()),dialogos),
+                        sessao->new br.edu.scoa.academico.apresentacao.turmas.FluxoTurmas(
+                                new br.edu.scoa.academico.aplicacao.turmas.GestaoTurmas(
+                                        identidade,sessao,new RepositorioTurmasMysql(banco),new RepositorioPeriodosMysql(banco),
+                                        new RepositorioCatalogoMysql(banco),professores,Clock.systemUTC()),dialogos),
+                        null,
+                        sessao->br.edu.scoa.academico.apresentacao.avaliacoes.ModuloAvaliacoesMysql.abrir(
+                                banco,identidade,sessao,alunos,professores,dialogos),
+                        sessao->br.edu.scoa.academico.apresentacao.diarios.ModuloAuditoriaDiarioMysql.abrir(
+                                banco,identidade,sessao,alunos,professores,dialogos),
+                        sessao->br.edu.scoa.academico.apresentacao.boletins.ModuloBoletimMysql.abrir(
+                                banco,identidade,sessao,alunos,professores,dialogos),
+                        abrirFinanceiro);
+                painel.configurarModulosExternos(
+                        sessao->new PainelConsultaEstoque(gestaoAlmoxarifado,gestaoEstoque,retiradasPorSessao.apply(sessao),
+                                identidade,relatoriosEstoque,sessao),
+                        sessao->new PainelConsultaAdministrativa(gestaoAdministrativa,sessao));
+                java.util.function.Function<Sessao,JComponent> abrirBiblioteca = sessao ->
+                        new br.edu.scoa.biblioteca.apresentacao.acervo.FabricaPainelBiblioteca(
+                                fonteFinanceira,
+                                new br.edu.scoa.biblioteca.infraestrutura.memoria.ProvedorIdentidadeSimulado(
+                                        java.util.Set.of(sessao.pessoaId()))).criarPainel();
+                painel.configurarBiblioteca(abrirBiblioteca);
                 var janela=new JFrame("SCOA — Acadêmico persistente");janela.setContentPane(painel);janela.setSize(860,780);janela.setMinimumSize(new java.awt.Dimension(800,720));janela.setLocationRelativeTo(null);janela.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
                 janela.addWindowListener(new java.awt.event.WindowAdapter(){public void windowClosing(java.awt.event.WindowEvent e){painel.encerrar();}});janela.setVisible(true);
             });
-        }catch(Exception e){
-            System.err.println(e instanceof FalhaIdentidade f?MensagensIdentidade.erro(f):"Não foi possível iniciar. Confira ambiente, banco e migrações. Nenhuma credencial será exibida.");
-            if(argumentos.length==1&&argumentos[0].equals("--migrar")){
-                Throwable causa=e;
-                while(causa.getCause()!=null)causa=causa.getCause();
-                System.err.println("Detalhe da migração: "+causa.getClass().getSimpleName()+" - "+causa.getMessage());
-            }
-            System.exit(1);
-        }
+        }catch(Exception e){System.err.println(e instanceof FalhaIdentidade f?MensagensIdentidade.erro(f):"Não foi possível iniciar. Confira ambiente, banco e migrações. Nenhuma credencial será exibida.");System.exit(1);}
     }
 
     private static MysqlDataSource fonteFinanceira(Map<String,String> ambiente){
