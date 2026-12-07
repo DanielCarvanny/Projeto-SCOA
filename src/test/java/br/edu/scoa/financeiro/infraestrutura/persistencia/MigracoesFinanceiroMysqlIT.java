@@ -2,10 +2,12 @@ package br.edu.scoa.financeiro.infraestrutura.persistencia;
 
 import com.mysql.cj.jdbc.MysqlDataSource;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.AcessoFinanceiro;
+import br.edu.scoa.financeiro.aplicacao.cobrancas.AcessoRegistrarDocumentoCobranca;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.AcessoRegistrarPagamento;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.ConsultarCobrancas;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.ConsultarDocumentosCobranca;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.RegistrarPagamento;
+import br.edu.scoa.financeiro.aplicacao.cobrancas.RegistrarDocumentoCobranca;
 import br.edu.scoa.financeiro.aplicacao.cobrancas.RepositorioCobrancas;
 import br.edu.scoa.financeiro.aplicacao.contratos.AcessoContratosFinanceiros;
 import br.edu.scoa.financeiro.aplicacao.contratos.RegistrarContratoFinanceiro;
@@ -175,6 +177,25 @@ class MigracoesFinanceiroMysqlIT {
         assertEquals(1, resultado.size());
         assertEquals("DEMO-CONSULTA-MYSQL", resultado.getFirst().codigoBarras());
         assertEquals(FalhaFinanceiro.Codigo.NAO_AUTORIZADO, falha.codigo());
+    }
+
+    @Test
+    void registraDocumentoComAutorizacaoERepositorioMysql() throws Exception {
+        var contrato = salvarContrato();
+        var cobranca = new RepositorioCobrancasMysql(fonte).salvar(7,
+                mensalidade(contrato.id(), new BigDecimal("100.00")));
+        AcessoRegistrarDocumentoCobranca acesso = (usuarioId, pessoaId) -> usuarioId == 7 && pessoaId == 42;
+        var registrar = new RegistrarDocumentoCobranca(new RepositorioCobrancasMysql(fonte),
+                new RepositorioDocumentosCobrancaMysql(fonte), acesso);
+        var documento = new DocumentoCobranca(0, cobranca.id(), "DEMO-REGISTRO-MYSQL",
+                LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 20),
+                new BigDecimal("100.00"), NaturezaDocumento.DEMONSTRATIVO);
+
+        var salvo = registrar.executar(7, documento);
+
+        assertTrue(salvo.id() > 0);
+        assertEquals(1, contar("SELECT COUNT(*) FROM documento_cobranca"));
+        assertEquals(1, contar("SELECT COUNT(*) FROM financeiro_auditoria WHERE entidade = 'DOCUMENTO_COBRANCA' AND entidade_id = " + salvo.id()));
     }
 
     @Test
