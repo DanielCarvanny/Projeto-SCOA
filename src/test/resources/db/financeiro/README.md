@@ -2,9 +2,9 @@
 
 Arquivo: `src/test/resources/db/financeiro/dados_demonstracao.sql`.
 
-O seed cria um contrato fixo e uma mensalidade fictícios no banco descartável `scoa_test`. A pessoa 900001, o usuário 7 e os valores são identificadores de teste; não representam registros nem tarifas institucionais. O critério do contrato e a competência no ano 2099 identificam os dados como demonstração.
+O seed cria um contrato fixo, uma mensalidade e um recebimento parcial fictícios no banco descartável `scoa_test`. A pessoa 900001, o usuário 7 e os valores são identificadores de teste; não representam registros nem tarifas institucionais. O critério do contrato e a competência no ano 2099 identificam os dados como demonstração. O saldo final da cobrança fica em 65,00.
 
-O script não cria nem altera registros de identidade ou de outros módulos. Aplica-se depois das migrações financeiras e pode ser reexecutado sem duplicar contrato, cobrança ou auditoria. A suíte financeira limpa as tabelas antes dos testes; reaplique o seed depois de executar os testes.
+O script não cria nem altera registros de identidade ou de outros módulos. Aplica-se depois das migrações financeiras e pode ser reexecutado sem duplicar contrato, cobrança, pagamento ou auditoria. A suíte financeira limpa as tabelas antes dos testes; reaplique o seed depois de executar os testes.
 
 ## Aplicar no PowerShell
 

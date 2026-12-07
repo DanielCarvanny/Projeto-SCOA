@@ -49,6 +49,49 @@ AND NOT EXISTS (
     WHERE a.entidade = 'COBRANCA' AND a.entidade_id = b.id
 );
 
+INSERT INTO pagamento (cobranca_id, data_pagamento, valor, forma, comprovante, responsavel_id)
+SELECT b.id, '2099-06-10', 35.00, 'PIX', 'DEMO-2099-06-PARCIAL', 7
+FROM cobranca b
+JOIN contrato_financeiro c ON c.id = b.contrato_id
+WHERE c.pessoa_id = 900001 AND c.data_inicio = '2099-01-01' AND c.data_fim = '2099-12-31'
+AND b.competencia = '2099-06' AND b.origem = 'MENSALIDADE'
+AND b.saldo = 100.00 AND b.situacao = 'ABERTA'
+AND NOT EXISTS (
+    SELECT 1 FROM pagamento p WHERE p.forma = 'PIX' AND p.comprovante = 'DEMO-2099-06-PARCIAL'
+);
+SET @novo_pagamento = ROW_COUNT();
+
+UPDATE cobranca b
+JOIN contrato_financeiro c ON c.id = b.contrato_id
+SET b.saldo = 65.00, b.situacao = 'PARCIALMENTE_PAGA'
+WHERE @novo_pagamento = 1 AND c.pessoa_id = 900001
+AND c.data_inicio = '2099-01-01' AND c.data_fim = '2099-12-31'
+AND b.competencia = '2099-06' AND b.origem = 'MENSALIDADE'
+AND b.saldo = 100.00 AND b.situacao = 'ABERTA';
+
+INSERT INTO financeiro_auditoria (usuario_id, operacao, entidade, entidade_id)
+SELECT 7, 'RECEBIMENTO', 'PAGAMENTO', p.id
+FROM pagamento p
+JOIN cobranca b ON b.id = p.cobranca_id
+JOIN contrato_financeiro c ON c.id = b.contrato_id
+WHERE c.pessoa_id = 900001 AND c.data_inicio = '2099-01-01' AND c.data_fim = '2099-12-31'
+AND p.forma = 'PIX' AND p.comprovante = 'DEMO-2099-06-PARCIAL'
+AND NOT EXISTS (
+    SELECT 1 FROM financeiro_auditoria a WHERE a.entidade = 'PAGAMENTO' AND a.entidade_id = p.id
+);
+
+INSERT INTO financeiro_auditoria (usuario_id, operacao, entidade, entidade_id)
+SELECT 7, 'RECEBIMENTO', 'COBRANCA', b.id
+FROM cobranca b
+JOIN contrato_financeiro c ON c.id = b.contrato_id
+WHERE c.pessoa_id = 900001 AND c.data_inicio = '2099-01-01' AND c.data_fim = '2099-12-31'
+AND b.competencia = '2099-06' AND b.origem = 'MENSALIDADE'
+AND EXISTS (SELECT 1 FROM pagamento p WHERE p.cobranca_id = b.id AND p.comprovante = 'DEMO-2099-06-PARCIAL')
+AND NOT EXISTS (
+    SELECT 1 FROM financeiro_auditoria a WHERE a.entidade = 'COBRANCA'
+    AND a.entidade_id = b.id AND a.operacao = 'RECEBIMENTO'
+);
+
 COMMIT;
 
 SELECT c.id AS contrato_id, c.pessoa_id, c.data_inicio, c.data_fim, m.tipo, m.valor, m.criterio
@@ -59,3 +102,7 @@ WHERE c.pessoa_id = 900001 AND c.data_inicio = '2099-01-01' AND c.data_fim = '20
 SELECT id AS cobranca_id, contrato_id, competencia, data_vencimento, valor_bruto, saldo, situacao
 FROM cobranca
 WHERE pessoa_id = 900001 AND competencia = '2099-06' AND origem = 'MENSALIDADE';
+
+SELECT id AS pagamento_id, cobranca_id, data_pagamento, valor, forma, comprovante
+FROM pagamento
+WHERE forma = 'PIX' AND comprovante = 'DEMO-2099-06-PARCIAL';
