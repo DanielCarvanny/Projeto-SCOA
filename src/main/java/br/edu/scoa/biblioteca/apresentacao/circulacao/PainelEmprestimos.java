@@ -12,8 +12,10 @@ public final class PainelEmprestimos extends JPanel {
     private final JTextField pessoaId = new JTextField(8);
     private final JTextField diasPrazo = new JTextField(6);
     private final JTextField idDevolucao = new JTextField(8);
+    private final JTextField idRenovacao = new JTextField(8);
     private final JButton realizar = new JButton("Emprestar");
     private final JButton devolver = new JButton("Devolver");
+    private final JButton renovar = new JButton("Renovar");
     private final JButton atualizarLista = new JButton("Atualizar lista");
     private final JLabel estado = new JLabel("Pronto.");
     private final DefaultTableModel tabela = new DefaultTableModel(new Object[]{"Id", "ExemplarId", "PessoaId", "Emprestimo", "Devolucao prevista", "Devolucao real"}, 0);
@@ -32,8 +34,9 @@ public final class PainelEmprestimos extends JPanel {
         campo(campos, "Id da pessoa", pessoaId, "pessoaId");
         campo(campos, "Prazo (dias)", diasPrazo, "diasPrazo");
         campo(campos, "Id do emprestimo (devolver)", idDevolucao, "idDevolucao");
-        realizar.setName("realizar"); atualizarLista.setName("atualizarLista"); devolver.setName("devolver");
-        campos.add(realizar); campos.add(atualizarLista); campos.add(devolver);
+        campo(campos, "Id do emprestimo (renovar)", idRenovacao, "idRenovacao");
+        realizar.setName("realizar"); atualizarLista.setName("atualizarLista"); devolver.setName("devolver"); renovar.setName("renovar");
+        campos.add(realizar); campos.add(atualizarLista); campos.add(devolver); campos.add(renovar);
         JPanel centro = new JPanel(new BorderLayout(8, 8));
         centro.add(campos, BorderLayout.NORTH);
         JTable grade = new JTable(tabela); grade.setName("emprestimos");
@@ -43,6 +46,7 @@ public final class PainelEmprestimos extends JPanel {
         add(estado, BorderLayout.SOUTH);
         realizar.addActionListener(evento -> realizar());
         devolver.addActionListener(evento -> devolver());
+        renovar.addActionListener(evento -> renovar());
         atualizarLista.addActionListener(evento -> listar());
         listar();
     }
@@ -52,9 +56,13 @@ public final class PainelEmprestimos extends JPanel {
         String prazo = diasPrazo.getText();
         executar(() -> controlador.realizar(exemplar, pessoa, prazo), "Emprestimo realizado.");
     }
-        private void devolver() {
+    private void devolver() {
         String id = idDevolucao.getText();
         executar(() -> controlador.devolver(id), "Emprestimo devolvido.");
+    }
+    private void renovar() {
+        String id = idRenovacao.getText();
+        executar(() -> controlador.renovar(id), "Emprestimo renovado.");
     }
     private void campo(JPanel painel, String texto, JComponent componente, String nome) {
         JLabel rotulo = new JLabel(texto);
@@ -62,19 +70,19 @@ public final class PainelEmprestimos extends JPanel {
         painel.add(rotulo); painel.add(componente);
     }
     private void habilitar(boolean valor) {
-        for (JComponent componente : new JComponent[]{exemplarId, pessoaId, diasPrazo,idDevolucao, realizar, devolver, atualizarLista}) {
+        for (JComponent componente : new JComponent[]{exemplarId, pessoaId, diasPrazo, idDevolucao, idRenovacao, realizar, devolver, renovar, atualizarLista}) {
             componente.setEnabled(valor);
         }
     }
-    private void executar(Callable<Emprestimo> operacao, String sucesso) {
+    private <T> void executar(Callable<T> operacao, String sucesso) {
         habilitar(false);
         estado.setText("Processando...");
-        new SwingWorker<Emprestimo, Void>() {
-            protected Emprestimo doInBackground() throws Exception { return operacao.call(); }
+        new SwingWorker<T, Void>() {
+            protected T doInBackground() throws Exception { return operacao.call(); }
             protected void done() {
                 try {
                     get();
-                    exemplarId.setText(""); pessoaId.setText(""); diasPrazo.setText("");idDevolucao.setText("");
+                    exemplarId.setText(""); pessoaId.setText(""); diasPrazo.setText(""); idDevolucao.setText(""); idRenovacao.setText("");
                     estado.setText(sucesso);
                     dialogos.informar(PainelEmprestimos.this, sucesso);
                     listar();

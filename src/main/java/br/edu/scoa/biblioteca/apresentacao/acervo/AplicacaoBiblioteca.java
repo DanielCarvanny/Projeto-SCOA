@@ -34,6 +34,9 @@ import br.edu.scoa.biblioteca.aplicacao.circulacao.RepositorioMultas;
 import br.edu.scoa.biblioteca.apresentacao.circulacao.ControladorMultas;
 import br.edu.scoa.biblioteca.apresentacao.circulacao.PainelMultas;
 import br.edu.scoa.biblioteca.infraestrutura.memoria.RepositorioMultasMemoria;
+import br.edu.scoa.biblioteca.aplicacao.circulacao.RenovarEmprestimo;
+import br.edu.scoa.biblioteca.aplicacao.circulacao.RepositorioRenovacoes;
+import br.edu.scoa.biblioteca.infraestrutura.memoria.RepositorioRenovacoesMemoria;
 import java.math.BigDecimal;
 public final class AplicacaoBiblioteca {
     private AplicacaoBiblioteca() { }
@@ -44,15 +47,17 @@ public final class AplicacaoBiblioteca {
         RepositorioAutores autores = new RepositorioAutoresMemoria();
         RepositorioReservas reservas = new RepositorioReservasMemoria();
         RepositorioMultas multas = new RepositorioMultasMemoria();
+        RepositorioRenovacoes renovacoes = new RepositorioRenovacoesMemoria();
         Clock relogio = Clock.systemDefaultZone();
         ControladorObras controladorObras = new ControladorObras(
                 new CadastrarObra(obras), new ConsultarObra(obras));
         ControladorExemplares controladorExemplares = new ControladorExemplares(
                 new CadastrarExemplar(exemplares, obras), new ConsultarExemplar(exemplares));
         ControladorEmprestimos controladorEmprestimos = new ControladorEmprestimos(
-                new RealizarEmprestimo(emprestimos, exemplares, relogio), 
+                new RealizarEmprestimo(emprestimos, exemplares, relogio),
                 new RegistrarDevolucao(emprestimos, exemplares, relogio),
-                new ConsultarEmprestimo(emprestimos));
+                new ConsultarEmprestimo(emprestimos),
+                new RenovarEmprestimo(emprestimos, renovacoes, exemplares, reservas, 7, relogio));
         ControladorAutores controladorAutores = new ControladorAutores(
                 new CadastrarAutor(autores),
                 new VincularAutorObra(autores, obras),
@@ -62,7 +67,7 @@ public final class AplicacaoBiblioteca {
         ControladorMultas controladorMultas = new ControladorMultas(
                 new GerarMultaAtraso(multas, emprestimos, new BigDecimal("1.00"), relogio),
                 new RegistrarMultaDano(multas, emprestimos, relogio),
-                new ConsultarMulta(multas));       
+                new ConsultarMulta(multas));
         SwingUtilities.invokeLater(() -> {
             DialogosObra dialogos = new DialogosJOptionPane();
             JTabbedPane abas = new JTabbedPane();
