@@ -55,6 +55,7 @@ class MigracoesFinanceiroMysqlIT {
         try (var conexao = fonte.getConnection(); var comando = conexao.createStatement()) {
             comando.execute("DROP TRIGGER IF EXISTS teste_falha_financeiro_auditoria");
             comando.executeUpdate("DELETE FROM financeiro_auditoria");
+            comando.executeUpdate("DELETE FROM documento_cobranca");
             comando.executeUpdate("DELETE FROM pagamento");
             comando.executeUpdate("DELETE FROM cobranca");
             comando.executeUpdate("DELETE FROM modalidade_cobranca");
@@ -66,9 +67,9 @@ class MigracoesFinanceiroMysqlIT {
     void instalaTabelasFinanceirasEReexecutaSemAlteracoes() throws Exception {
         assertEquals(0, MigracoesFinanceiro.configurar(fonte).migrate().migrationsExecuted);
         try (var conexao = fonte.getConnection(); var consulta = conexao.createStatement();
-             var resultado = consulta.executeQuery("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('contrato_financeiro', 'modalidade_cobranca', 'cobranca', 'pagamento')")) {
+             var resultado = consulta.executeQuery("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('contrato_financeiro', 'modalidade_cobranca', 'cobranca', 'pagamento', 'documento_cobranca')")) {
             resultado.next();
-            assertEquals(4, resultado.getInt(1));
+            assertEquals(5, resultado.getInt(1));
         }
     }
 
@@ -86,6 +87,22 @@ class MigracoesFinanceiroMysqlIT {
             var contratoId = id;
             assertThrows(SQLException.class, () -> consulta.executeUpdate("INSERT INTO modalidade_cobranca(contrato_id, tipo, valor) VALUES (" + contratoId + ", 'CARGA_HORARIA', 0)"));
         }
+    }
+
+    @Test
+    void validaDocumentoDeCobrancaEUnicidadeDoCodigo() throws Exception {
+        var contrato = salvarContrato();
+        var cobranca = new RepositorioCobrancasMysql(fonte).salvar(7,
+                mensalidade(contrato.id(), new BigDecimal("100.00")));
+        inserirDocumento(cobranca.id(), "DEMO-FIN-001", "DEMONSTRATIVO", "2026-12-01", "2026-12-20");
+
+        assertThrows(SQLException.class, () -> inserirDocumento(cobranca.id(), "DEMO-FIN-001",
+                "DEMONSTRATIVO", "2026-12-01", "2026-12-20"));
+        assertThrows(SQLException.class, () -> inserirDocumento(cobranca.id(), "DEMO-FIN-002",
+                "DEMONSTRATIVO", "2026-12-20", "2026-12-01"));
+        assertThrows(SQLException.class, () -> inserirDocumento(cobranca.id(), "DEMO-FIN-003",
+                "SIMULADO", "2026-12-01", "2026-12-20"));
+        assertEquals(1, contar("SELECT COUNT(*) FROM documento_cobranca"));
     }
 
     @Test
@@ -425,6 +442,19 @@ class MigracoesFinanceiroMysqlIT {
             comando.setBigDecimal(2, valor);
             comando.setString(3, forma);
             comando.setString(4, comprovante);
+            comando.executeUpdate();
+        }
+    }
+
+    private void inserirDocumento(long cobrancaId, String codigoBarras, String natureza,
+            String emissao, String vencimento) throws Exception {
+        String sql = "INSERT INTO documento_cobranca(cobranca_id, codigo_barras, data_emissao, data_vencimento, valor, natureza) VALUES (?, ?, ?, ?, 100.00, ?)";
+        try (var conexao = fonte.getConnection(); var comando = conexao.prepareStatement(sql)) {
+            comando.setLong(1, cobrancaId);
+            comando.setString(2, codigoBarras);
+            comando.setString(3, emissao);
+            comando.setString(4, vencimento);
+            comando.setString(5, natureza);
             comando.executeUpdate();
         }
     }
