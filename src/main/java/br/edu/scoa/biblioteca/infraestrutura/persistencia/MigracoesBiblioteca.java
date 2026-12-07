@@ -8,6 +8,8 @@ public final class MigracoesBiblioteca {
                 .dataSource(fonte)
                 .locations("classpath:db/biblioteca")
                 .table("flyway_biblioteca_schema_history")
+                .baselineVersion("0")
+                .baselineOnMigrate(true)
                 .cleanDisabled(true)
                 .load();
     }

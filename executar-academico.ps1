@@ -32,7 +32,7 @@ try {
     }
     if(-not $env:SCOA_DB_URL) { $porta=if($env:SCOA_DB_PORT){$env:SCOA_DB_PORT}else{'3307'}; $env:SCOA_DB_URL="jdbc:mysql://127.0.0.1:$porta/scoa" }
     if(-not $env:SCOA_DB_USER) { $env:SCOA_DB_USER='scoa_app' }
-    $argsMaven=@('-B','-DskipTests','package','org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath','-Dmdep.outputFile=target/classpath.txt','-Dmdep.includeScope=runtime')
+    $argsMaven=@('-B','-Dmaven.test.skip=true','package','org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath','-Dmdep.outputFile=target/classpath.txt','-Dmdep.includeScope=runtime')
     if($RepositorioMaven){$argsMaven+=('-Dmaven.repo.local='+$RepositorioMaven)}
     & $Maven @argsMaven
     if($LASTEXITCODE -ne 0){throw 'Falha na preparação Java/Maven.'}
