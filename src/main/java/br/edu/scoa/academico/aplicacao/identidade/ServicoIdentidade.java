@@ -34,6 +34,12 @@ public final class ServicoIdentidade {
         return repositorio.pessoaPorCpf(documento);
     }
     public Optional<PessoaParaCadastro> consultarPessoa(Sessao sessao,long id){var c=verificar(sessao);if(c.perfil()!=Perfil.COORDENADOR&&c.pessoaId()!=id)throw new FalhaIdentidade(NAO_AUTORIZADO);return repositorio.pessoaPorId(id);}
+    /** Informa somente a completude dos campos obrigatórios, respeitando o mesmo acesso da consulta por pessoaId. */
+    public boolean cadastroPessoalCompleto(Sessao sessao,long pessoaId){
+        var conta=verificar(sessao);
+        if(conta.perfil()!=Perfil.COORDENADOR&&conta.pessoaId()!=pessoaId)throw new FalhaIdentidade(NAO_AUTORIZADO);
+        return repositorio.cadastroPessoalCompleto(pessoaId);
+    }
     public PessoaParaCadastro criarPessoa(Sessao sessao,String cpf,String nome,String email,String telefone){
         var c=exigirCoordenador(sessao);String documento=ValidacaoPessoa.cpf(cpf);ValidacaoPessoa.dados(nome,email,telefone);
         return repositorio.criarPessoa(documento,nome.trim(),email.trim(),ValidacaoPessoa.limpar(telefone),c.id());

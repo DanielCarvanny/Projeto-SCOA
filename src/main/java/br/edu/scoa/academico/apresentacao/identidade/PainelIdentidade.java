@@ -15,7 +15,7 @@ public final class PainelIdentidade extends JPanel {
     private final DialogosAluno dialogos;
     private final BiFunction<Sessao,Boolean,JComponent> abrirAcademico;
     private final BiFunction<Sessao,br.edu.scoa.academico.aplicacao.curriculo.TipoCatalogo,JComponent> abrirCatalogo;
-    private final Function<Sessao,JComponent> abrirMatrizes,abrirPeriodos,abrirTurmas;
+    private final Function<Sessao,JComponent> abrirMatrizes,abrirPeriodos,abrirTurmas,abrirAlmoxarifado,abrirAdministrativo;
     private final CardLayout navegacao=new CardLayout();
     private final JPanel paginas=new JPanel(navegacao);
     private final JLabel estado=new JLabel("Pronto."), resumoConta=new JLabel();
@@ -52,7 +52,14 @@ public final class PainelIdentidade extends JPanel {
     public PainelIdentidade(ServicoIdentidade servico,DialogosAluno dialogos,BiFunction<Sessao,Boolean,JComponent> abrirAcademico,
             BiFunction<Sessao,br.edu.scoa.academico.aplicacao.curriculo.TipoCatalogo,JComponent> abrirCatalogo,
             Function<Sessao,JComponent> abrirMatrizes,Function<Sessao,JComponent> abrirPeriodos,Function<Sessao,JComponent> abrirTurmas){
-        this.servico=servico;this.dialogos=dialogos;this.abrirAcademico=abrirAcademico;this.abrirCatalogo=abrirCatalogo;this.abrirMatrizes=abrirMatrizes;this.abrirPeriodos=abrirPeriodos;this.abrirTurmas=abrirTurmas;
+        this(servico,dialogos,abrirAcademico,abrirCatalogo,abrirMatrizes,abrirPeriodos,abrirTurmas,null,null);
+    }
+    public PainelIdentidade(ServicoIdentidade servico,DialogosAluno dialogos,BiFunction<Sessao,Boolean,JComponent> abrirAcademico,
+            BiFunction<Sessao,br.edu.scoa.academico.aplicacao.curriculo.TipoCatalogo,JComponent> abrirCatalogo,
+            Function<Sessao,JComponent> abrirMatrizes,Function<Sessao,JComponent> abrirPeriodos,
+            Function<Sessao,JComponent> abrirTurmas,Function<Sessao,JComponent> abrirAlmoxarifado,
+            Function<Sessao,JComponent> abrirAdministrativo){
+        this.servico=servico;this.dialogos=dialogos;this.abrirAcademico=abrirAcademico;this.abrirCatalogo=abrirCatalogo;this.abrirMatrizes=abrirMatrizes;this.abrirPeriodos=abrirPeriodos;this.abrirTurmas=abrirTurmas;this.abrirAlmoxarifado=abrirAlmoxarifado;this.abrirAdministrativo=abrirAdministrativo;
         setLayout(new BorderLayout(10,10));setBorder(BorderFactory.createEmptyBorder(18,20,18,20));
         add(new JLabel("SCOA · Acadêmico · dados persistidos no MySQL"),BorderLayout.NORTH);add(paginas,BorderLayout.CENTER);estado.setName("estado");add(estado,BorderLayout.SOUTH);
         expiracao=new Timer(30*60*1000,e->encerrar());expiracao.setRepeats(false);
@@ -117,6 +124,8 @@ public final class PainelIdentidade extends JPanel {
                     botao(menu,"cursos","Cursos",()->abrirCatalogo(br.edu.scoa.academico.aplicacao.curriculo.TipoCatalogo.CURSO));
                     botao(menu,"disciplinas","Disciplinas",()->abrirCatalogo(br.edu.scoa.academico.aplicacao.curriculo.TipoCatalogo.DISCIPLINA));
                 }
+                if(abrirAlmoxarifado!=null)botao(menu,"almoxarifado","Almoxarifado",()->abrirModulo(abrirAlmoxarifado));
+                if(abrirAdministrativo!=null)botao(menu,"administrativo","Administrativo",()->abrirModulo(abrirAdministrativo));
             }
             botao(menu,"meuContato","Meu contato",()->executar(()->servico.consultarPessoa(sessao,sessao.pessoaId()).orElseThrow(()->new FalhaIdentidade(FalhaIdentidade.Codigo.PESSOA_INCOMPLETA)),p->{pessoa=p;pessoaNova=false;proprioContato=true;preencherPessoa();nome.setEditable(c.perfil()==Perfil.COORDENADOR);mostrar("dadosPessoa");}));
             botao(menu,"sair","Sair da conta",this::encerrar);mostrar("menu");
@@ -158,6 +167,14 @@ public final class PainelIdentidade extends JPanel {
             for(Component p:paginas.getComponents())if("vinculo".equals(p.getName()))paginas.remove(p);
             var painel=new JPanel(new BorderLayout());painel.setName("vinculo");painel.add(abrirTurmas.apply(s));
             var voltar=new JButton("Voltar ao menu acadêmico");voltar.addActionListener(e->abrirMenu());painel.add(voltar,BorderLayout.SOUTH);
+            paginas.add(painel,"vinculo");mostrar("vinculo");
+        });
+    }
+    private void abrirModulo(Function<Sessao,JComponent> abrir){
+        executar(()->{if(!servico.coordenador(sessao))throw new FalhaIdentidade(FalhaIdentidade.Codigo.NAO_AUTORIZADO);return sessao;},s->{
+            for(Component pagina:paginas.getComponents())if("vinculo".equals(pagina.getName()))paginas.remove(pagina);
+            var painel=new JPanel(new BorderLayout());painel.setName("vinculo");painel.add(abrir.apply(s),BorderLayout.CENTER);
+            var voltar=new JButton("Voltar ao menu acadêmico");voltar.addActionListener(evento->abrirMenu());painel.add(voltar,BorderLayout.SOUTH);
             paginas.add(painel,"vinculo");mostrar("vinculo");
         });
     }
